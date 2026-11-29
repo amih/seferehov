@@ -5,7 +5,7 @@
 // A lookup that hits Busy is treated as "not available now", never as "not found".
 const GAP = { 'openlibrary.org': 1000, 'covers.openlibrary.org': 1000, 'nli.alma.exlibrisgroup.com': 1500, 'www.googleapis.com': 1000,
   // autoname.js: Nominatim asks for at most one request a second, Overpass for a light touch.
-  'nominatim.openstreetmap.org': 1100, 'overpass-api.de': 2000 };
+  'nominatim.openstreetmap.org': 1100, 'overpass-api.de': 2000, 'maps.mail.ru': 2000 };
 const DEFAULT_GAP = 1000;
 const MAX_WAITING = 30;
 const COOL_MIN = 60_000, COOL_MAX = 30 * 60_000;

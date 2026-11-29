@@ -14,7 +14,8 @@ import { checkPrivate } from './privacy.js';
 export const RADIUS_M = 150;
 export const MAX_LEN = 60;
 const UA = 'Seferehov/1.0 (street-library map; +https://seferehov.com/)';
-const OVERPASS = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+// The main Overpass server first, then a public mirror when it is down or refuses (it often answers 502/504).
+const OVERPASS = (process.env.OVERPASS_URLS || 'https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter').split(',');
 const NOMINATIM = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
 
 // What makes a place a landmark, and the word the model is shown for it.
@@ -27,21 +28,22 @@ const KINDS = [
   ['building', /^(school|synagogue|church|mosque|public|civic|kindergarten)$/],
   ['public_transport', /^station$/],
   ['railway', /^station$/],
-  ['highway', /^pedestrian$/],
   ['shop', /^mall$/],
 ];
 
+// Everything named nearby in one light query (ten filtered ones took 30 s on the main server);
+// the landmarks are picked out here (isLandmark).
 export function overpassQuery(lat, lon, r = RADIUS_M) {
-  const around = `(around:${r},${lat.toFixed(6)},${lon.toFixed(6)})`;
-  const parts = KINDS.map(([k, re]) => `nwr${around}[name][${k}~"${re.source}"];`);
-  return `[out:json][timeout:20];(${parts.join('')});out center tags 80;`;
+  return `[out:json][timeout:20];nwr(around:${r},${lat.toFixed(6)},${lon.toFixed(6)})[name];out center tags 300;`;
 }
+
+export const isLandmark = (tags) => KINDS.some(([k, re]) => tags[k] && re.test(tags[k]));
 
 export function kindOf(tags) {
   if (tags.amenity === 'place_of_worship' || ['synagogue', 'church', 'mosque'].includes(tags.building)) {
     return { jewish: 'synagogue', christian: 'church', muslim: 'mosque' }[tags.religion] || tags.building || 'place of worship';
   }
-  for (const [k, re] of KINDS) if (tags[k] && re.test(tags[k])) return k === 'historic' ? 'historic site' : k === 'highway' ? 'pedestrian street' : tags[k].replaceAll('_', ' ');
+  for (const [k, re] of KINDS) if (tags[k] && re.test(tags[k])) return k === 'historic' ? 'historic site' : tags[k].replaceAll('_', ' ');
   return 'place';
 }
 
@@ -56,7 +58,7 @@ export function placesFrom(elements, at) {
   const out = [], seen = new Set();
   for (const e of elements ?? []) {
     const tags = e.tags ?? {}, pos = e.center ?? (e.lat != null ? { lat: e.lat, lon: e.lon } : null);
-    if (!tags.name || !pos || tags.amenity === 'public_bookcase') continue;
+    if (!tags.name || !pos || tags.amenity === 'public_bookcase' || !isLandmark(tags)) continue;
     const he = tags['name:he'] || (/[֐-׿]/.test(tags.name) ? tags.name : null);
     const en = tags['name:en'] || (/^[\x20-\x7EÀ-ɏ’]+$/.test(tags.name) ? tags.name : null);
     const key = (he || '') + '|' + (en || '') + '|' + tags.name;
@@ -80,12 +82,18 @@ const keyOf = (kind, lat, lon) => `${kind}:${lat.toFixed(4)},${lon.toFixed(4)}`;
 
 export function nearbyPlaces(lat, lon) {
   return cached(keyOf('op', lat, lon), async () => {
-    const res = await politeFetch(OVERPASS, {
-      method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ data: overpassQuery(lat, lon) }), signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) throw new Error(`overpass ${res.status}`);
-    return placesFrom((await res.json()).elements, { lat, lon });
+    const why = [];
+    for (const url of OVERPASS) {
+      try {
+        const res = await politeFetch(url, {
+          method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ data: overpassQuery(lat, lon) }), signal: AbortSignal.timeout(25_000),
+        });
+        if (!res.ok) throw new Error(`${res.status}`);
+        return placesFrom((await res.json()).elements, { lat, lon });
+      } catch (err) { why.push(`${new URL(url).host} ${err.message}`); }
+    }
+    throw new Error(why.join(', '));
   });
 }
 

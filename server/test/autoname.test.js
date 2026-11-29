@@ -18,6 +18,7 @@ test('autoname: places nearest first, no book boxes, kinds named', () => {
   assert.equal(p[2].he, null);
   assert.equal(kindOf({ building: 'church' }), 'church');
   assert.match(overpassQuery(at.lat, at.lon), /around:150,31\.778000,35\.220000/);
+  assert.equal(placesFrom([{ type: 'node', id: 9, lat: 31.778, lon: 35.22, tags: { shop: 'bakery', name: 'Bakery' } }], at).length, 0); // shops are no landmarks
 });
 
 test('autoname: a name may use only the listed places and plain words', () => {
