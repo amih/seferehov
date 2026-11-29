@@ -304,7 +304,7 @@ export async function answerSituation(user, sessionId, answer) {
   } else if (kind === 'new_library') {
     const pos = parseLatLon(answer.lat ?? s.hints?.lat, answer.lon ?? s.hints?.lon);
     if (!pos) return { error: 'location_required', status: 422 };
-    const loc = await createLocation(user, pos, { name: answer.name });
+    const loc = await createLocation(user, pos, { name: answer.name, lang: s.lang, log });
     if (loc.error) return { ...loc, status: 409 };
     place = { location_id: loc.id, owner: null, friend_name: null, distance_m: 0 };
   } else if (kind === 'home' || kind === 'friend') {

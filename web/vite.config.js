@@ -30,6 +30,39 @@ const versionFile = {
   },
 };
 
+const manifest = {
+  id: '/',
+  name: 'סֵפֶרְחוֹב — ספריות רחוב',
+  short_name: 'סֵפֶרְחוֹב',
+  description: 'ספרים עוברים מיד ליד: מפה משותפת של ספריות רחוב והספרים שיש בהן, וספרים שקוראים מוכרים או מוסרים מהבית.',
+  lang: 'he',
+  dir: 'rtl',
+  start_url: '/',
+  scope: '/',
+  display: 'standalone',
+  orientation: 'portrait',
+  background_color: '#9a5b2e', // Android paints its button bar with it: white buttons need a dark bar
+  theme_color: '#9a5b2e',
+  categories: ['books', 'education', 'lifestyle'],
+  icons: [
+    { src: '/icons/icon-v2-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icons/icon-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icons/maskable-v2-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+    { src: '/icons/maskable-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+};
+
+// The same manifest in English, for readers whose app is in English (i18n.js applyLang swaps the link).
+const englishManifest = {
+  name: 'seferehov-manifest-en',
+  generateBundle() {
+    const en = { ...manifest, name: 'Seferehov — street libraries', short_name: 'Seferehov',
+      description: 'Books passed on hand to hand: a shared map of street libraries and the books in them now, and books readers sell or give away from home.',
+      lang: 'en', dir: 'ltr' };
+    this.emitFile({ type: 'asset', fileName: 'manifest-en.json', source: JSON.stringify(en) });
+  },
+};
+
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
@@ -59,27 +92,8 @@ export default defineConfig({
         globIgnores: ['icons/og-*', 'icons/icon-v2-512.png', 'icons/maskable-v2-512.png', 'mediapipe/**', 'models/**', 'comic-art/**'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
-      manifest: {
-        id: '/',
-        name: 'סֵפֶרְחוֹב — ספריות רחוב',
-        short_name: 'סֵפֶרְחוֹב',
-        description: 'ספרים עוברים מיד ליד: מפה משותפת של ספריות רחוב והספרים שיש בהן, וספרים שקוראים מוכרים או מוסרים מהבית.',
-        lang: 'he',
-        dir: 'rtl',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        orientation: 'portrait',
-        background_color: '#9a5b2e', // Android paints its button bar with it: white buttons need a dark bar
-        theme_color: '#9a5b2e',
-        categories: ['books', 'education', 'lifestyle'],
-        icons: [
-          { src: '/icons/icon-v2-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/icon-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icons/maskable-v2-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
-          { src: '/icons/maskable-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
-      },
+      manifest,
     }),
+    englishManifest,
   ],
 });

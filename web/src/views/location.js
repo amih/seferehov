@@ -26,6 +26,7 @@ export default async function locationView(root, [code]) {
   <section class="page">
     ${l.photo ? `<img class="hero" src="${l.photo.url}" alt="${t('loc.photo_alt')}">` : ''}
     <h1>${esc(l.name || t('free_library'))}</h1>
+    ${l.name_auto ? `<p class="muted small">${t('loc.auto_name_html', { href: `/l/${l.code}/edit` })}</p>` : ''}
     ${l.status === 'pending' ? `<p class="note">${t('loc.pending')}</p>` : ''}
     ${l.status === 'removed' ? `<p class="note">${t('loc.removed')}</p>` : ''}
     ${l.restricted ? `<p class="note">${t('loc.restricted')}</p>` : ''}

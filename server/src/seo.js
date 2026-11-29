@@ -834,7 +834,7 @@ function inject(html, path, lng, page) {
   }
   if (page.image) out = replaceMeta(out, 'property', 'og:image', config.baseUrl + page.image);
   out = out.replace('</head>', `  ${headTags(path, lng, page)}\n</head>`);
-  return out.replace('<main id="view"></main>', `<main id="view"><section class="page seo">${page.html}</section></main>`);
+  return out.replace('<main id="view"></main>', `<main id="view"><section class="page seo" data-ssr>${page.html}</section></main>`);
 }
 
 // ---- sitemaps

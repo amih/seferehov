@@ -3,7 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <script>try { if ((new URLSearchParams(location.search).get('lang') || localStorage.getItem('seferehov:lang')) === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch {}
+  <style>html.relang section[data-ssr]{visibility:hidden}</style>
+  <script>// The language before anything paints, by the rule in src/i18n.js: ?lang=, then the saved
+    // choice, else Hebrew only if the browser lists Hebrew. A server-rendered page in the other
+    // language stays hidden until the app draws it in this one (or for 3 s at most).
+    try { (function () {
+      var h = document.documentElement, q = new URLSearchParams(location.search).get('lang'), s = null;
+      try { s = localStorage.getItem('seferehov:lang'); } catch (e) {}
+      var list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+      var l = q === 'he' || q === 'en' ? q : s === 'he' || s === 'en' ? s
+        : (Array.prototype.some.call(list, function (x) { return /^(he|iw)(-|_|$)/i.test(String(x)); }) ? 'he' : 'en');
+      if (l !== h.lang) { h.classList.add('relang'); setTimeout(function () { h.classList.remove('relang'); }, 3000); }
+      h.lang = l; h.dir = l === 'he' ? 'rtl' : 'ltr';
+    })(); } catch (e) {}
     // A laptop shows the app as a large phone unless the reader chose the full window (src/frame.js).
     try { if (localStorage.getItem('seferehov:wide') !== '1') document.documentElement.classList.add('framed'); } catch { document.documentElement.classList.add('framed'); }</script>
   <title>ספרחוב — ספריות רחוב לידך</title>

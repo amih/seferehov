@@ -457,3 +457,33 @@ test('back button: one step at a time, down to the map; "back to the library" do
   assert.equal(path(), '/'); // went back down to the library: one more back is the map
   await context.close();
 });
+
+// A first visit takes the browser's language: Hebrew only when the browser lists Hebrew
+// (a friend abroad got the app in Hebrew, 29 Nov 2026); a saved choice and ?lang= still win.
+test('first visit: the browser\'s language, unless the reader chose one', async () => {
+  const open = async (locale, { saved, query = '' } = {}) => {
+    const context = await browser.newContext({ locale, serviceWorkers: 'block' });
+    if (saved) await context.addInitScript((l) => { try { localStorage.setItem('seferehov:lang', l); } catch { /* */ } }, saved);
+    const page = await context.newPage();
+    await page.goto(`${base}/about${query}`);
+    const early = [await page.getAttribute('html', 'lang'), await page.getAttribute('html', 'dir')];
+    await page.locator('#view h1, #view h2').first().waitFor();
+    const r = { early, lang: await page.getAttribute('html', 'lang'), title: await page.title(),
+      manifest: await page.getAttribute('link[rel="manifest"]', 'href') };
+    await context.close();
+    return r;
+  };
+  const en = await open('en-US');
+  assert.deepEqual(en.early, ['en', 'ltr']);
+  assert.equal(en.lang, 'en');
+  assert.match(en.title, /Seferehov/);
+  assert.equal(en.manifest, '/manifest-en.json');
+  const he = await open('he-IL');
+  assert.deepEqual(he.early, ['he', 'rtl']);
+  assert.match(he.title, /ספרחוב/);
+  assert.equal(he.manifest, '/manifest.webmanifest');
+  assert.equal((await open('fr-FR')).lang, 'en');
+  assert.equal((await open('en-US', { saved: 'he' })).lang, 'he'); // chose Hebrew before: stays
+  assert.equal((await open('he-IL', { saved: 'en' })).lang, 'en');
+  assert.equal((await open('he-IL', { query: '?lang=en' })).lang, 'en');
+});

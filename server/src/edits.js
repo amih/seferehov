@@ -14,7 +14,7 @@ export async function applyEdit(db, locationId, c) {
   const sets = [];
   const vals = [];
   const set = (col, v) => { vals.push(v); sets.push(`${col} = $${vals.length + 1}`); };
-  if ('name' in c) set('name', c.name);
+  if ('name' in c) { set('name', c.name); set('name_auto', false); } // a reader's name replaces an automatic one
   if ('description' in c) set('description', c.description);
   if ('restricted' in c) set('restricted', c.restricted);
   if ('photo_id' in c) set('photo_id', c.photo_id);

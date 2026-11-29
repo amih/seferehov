@@ -1,4 +1,4 @@
-// Hebrew first, English second. Strings are plain text unless the key ends in
+// Hebrew strings first, English second (the language a reader gets: see browserLang below). Strings are plain text unless the key ends in
 // _html; values passed to _html strings must already be escaped.
 const KEY = 'seferehov:lang';
 const LANGS = ['he', 'en'];
@@ -14,6 +14,7 @@ const he = {
   'nav.signin': 'כניסה',
   'lang.other': 'English',
   'lang.label': 'שפה',
+  'loc.auto_name_html': ({ href }) => `השם ניתן אוטומטית לפי המפה. <a href="${href}">אפשר לשנות אותו</a>`,
   'queue.waiting': ({ n }) => (n === 1 ? 'פריט אחד ממתין להעלאה' : `${n} ממתינים להעלאה`),
   'out.stored': 'נשמר בטלפון',
   'out.sending': 'נשלח…',
@@ -1340,6 +1341,7 @@ const en = {
   'app.name': 'Seferehov',
   'app.brand': 'Seferehov',
   'app.title': 'Seferehov — free street libraries near you',
+  'loc.auto_name_html': ({ href }) => `Named automatically from the map. <a href="${href}">You can change it</a>`,
   'about.title': 'About Seferehov',
   'about.lead_html': '<strong>Seferehov</strong> (Hebrew for “street books”): books passing from hand to hand. A shared map of free street libraries (book boxes, little free libraries, shelves in lobbies and parks) and the books on their shelves right now, plus books readers sell or give away from home.',
   'about.li1': 'Found a library? Add it with a photo and a hint.',
@@ -2407,7 +2409,16 @@ function fromUrl() {
   return null;
 }
 
-let current = fromUrl() ?? (LANGS.includes(stored()) ? stored() : 'he');
+// Nothing chosen yet: Hebrew if the browser lists Hebrew anywhere ('he', or the old code 'iw'),
+// otherwise English. index.html's inline script applies the same rule before the page paints.
+export function browserLang(list) {
+  return (list ?? []).some((l) => /^(he|iw)(-|_|$)/i.test(String(l))) ? 'he' : 'en';
+}
+function fromBrowser() {
+  try { return browserLang(navigator.languages?.length ? navigator.languages : [navigator.language]); } catch { return 'en'; }
+}
+
+let current = fromUrl() ?? (LANGS.includes(stored()) ? stored() : fromBrowser());
 
 export const lang = () => current;
 export const isRtl = () => current === 'he';
@@ -2421,6 +2432,9 @@ export function applyLang() {
   document.documentElement.lang = current;
   document.documentElement.dir = isRtl() ? 'rtl' : 'ltr';
   document.title = t('app.title');
+  // An English home-screen app gets an English name (manifest-en.json, vite.config.js).
+  document.querySelector('link[rel="manifest"]')?.setAttribute('href', current === 'en' ? '/manifest-en.json' : '/manifest.webmanifest');
+  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', t('app.brand'));
 }
 
 export function setLang(next) {

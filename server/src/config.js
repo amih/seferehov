@@ -34,6 +34,8 @@ export const config = {
   // Never merge two readings that the catalogue matched to different books: a catalogue subtitle
   // holding another book's title merged #759 into #758 (lab 062). SAFE_MERGE=0 turns it off.
   safeMerge: env.SAFE_MERGE !== '0',
+  // A library saved without a name gets one from what is near it on the map (src/autoname.js). Off by default.
+  libraryAutoname: env.LIBRARY_AUTONAME === '1',
   // A surely-Hebrew spine read with a word in Latin or Arabic letters is read again (lab 064).
   scriptGuard: env.SCRIPT_GUARD !== '0',
   vision: {

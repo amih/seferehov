@@ -5,7 +5,7 @@ import { api, getMe } from '../api.js';
 import { enqueue } from '../queue.js';
 import { navigate } from '../nav.js';
 import { getPosition, shrinkImage, toast, privacyDialog } from '../ui.js';
-import { t } from '../i18n.js';
+import { t, lang } from '../i18n.js';
 
 export default async function addLocationView(root) {
   const me = await getMe();
@@ -106,7 +106,7 @@ export default async function addLocationView(root) {
     if (!pos) return toast(t('addloc.need_pos'));
     const fields = {
       lat: pos.lat, lon: pos.lon, accuracy: pos.accuracy ?? '',
-      name: form.name.value, description: form.description.value,
+      name: form.name.value, description: form.description.value, lang: lang(),
       restricted: form.restricted.value === '1' ? '1' : '0', force: force ? '1' : '0', confirm_private: confirmPrivate ? '1' : '0',
     };
     if (!navigator.onLine) {

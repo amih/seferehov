@@ -1,0 +1,255 @@
+// A name for a library its reader left unnamed, from what is near it on the map (LIBRARY_AUTONAME=1):
+// the named places within ~150 m in OpenStreetMap (Overpass) and the street (Nominatim), then
+// the vision model already on the card (text only) picks the place passers-by know best and
+// writes a short name in Hebrew and English. The name is checked: only places from the list,
+// no numbers, at most 60 characters, nothing private (privacy.js). Otherwise a plain
+// template from the nearest place and the street, or no name. Runs after the library is
+// saved, never in the reader's way; the name is marked automatic (locations.name_auto) and
+// anyone can change it like any other name.
+import { config } from './config.js';
+import { one } from './db.js';
+import { politeFetch } from './polite.js';
+import { checkPrivate } from './privacy.js';
+
+export const RADIUS_M = 150;
+export const MAX_LEN = 60;
+const UA = 'Seferehov/1.0 (street-library map; +https://seferehov.com/)';
+const OVERPASS = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+const NOMINATIM = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
+
+// What makes a place a landmark, and the word the model is shown for it.
+const KINDS = [
+  ['amenity', /^(school|kindergarten|college|university|library|community_centre|place_of_worship|townhall|post_office|hospital|clinic|arts_centre|theatre|cinema|social_facility|fire_station|police|marketplace|fountain|bus_station)$/],
+  ['leisure', /^(park|garden|playground|pitch|sports_centre|stadium|nature_reserve|dog_park|common)$/],
+  ['place', /^(square|neighbourhood|quarter)$/],
+  ['tourism', /^(museum|attraction|artwork|viewpoint|gallery)$/],
+  ['historic', /./],
+  ['building', /^(school|synagogue|church|mosque|public|civic|kindergarten)$/],
+  ['public_transport', /^station$/],
+  ['railway', /^station$/],
+  ['highway', /^pedestrian$/],
+  ['shop', /^mall$/],
+];
+
+export function overpassQuery(lat, lon, r = RADIUS_M) {
+  const around = `(around:${r},${lat.toFixed(6)},${lon.toFixed(6)})`;
+  const parts = KINDS.map(([k, re]) => `nwr${around}[name][${k}~"${re.source}"];`);
+  return `[out:json][timeout:20];(${parts.join('')});out center tags 80;`;
+}
+
+export function kindOf(tags) {
+  if (tags.amenity === 'place_of_worship' || ['synagogue', 'church', 'mosque'].includes(tags.building)) {
+    return { jewish: 'synagogue', christian: 'church', muslim: 'mosque' }[tags.religion] || tags.building || 'place of worship';
+  }
+  for (const [k, re] of KINDS) if (tags[k] && re.test(tags[k])) return k === 'historic' ? 'historic site' : k === 'highway' ? 'pedestrian street' : tags[k].replaceAll('_', ' ');
+  return 'place';
+}
+
+const metres = (a, b) => {
+  const R = 6371000, rad = Math.PI / 180;
+  const x = (b.lon - a.lon) * rad * Math.cos(((a.lat + b.lat) / 2) * rad), y = (b.lat - a.lat) * rad;
+  return Math.round(Math.sqrt(x * x + y * y) * R);
+};
+
+// Overpass elements → places, nearest first, one per name.
+export function placesFrom(elements, at) {
+  const out = [], seen = new Set();
+  for (const e of elements ?? []) {
+    const tags = e.tags ?? {}, pos = e.center ?? (e.lat != null ? { lat: e.lat, lon: e.lon } : null);
+    if (!tags.name || !pos || tags.amenity === 'public_bookcase') continue;
+    const he = tags['name:he'] || (/[֐-׿]/.test(tags.name) ? tags.name : null);
+    const en = tags['name:en'] || (/^[\x20-\x7EÀ-ɏ’]+$/.test(tags.name) ? tags.name : null);
+    const key = (he || '') + '|' + (en || '') + '|' + tags.name;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind: kindOf(tags), name: tags.name, he, en, m: metres(at, pos), osm: `${e.type}/${e.id}` });
+  }
+  return out.sort((a, b) => a.m - b.m).slice(0, 15);
+}
+
+const cache = new Map(); // "lat,lon" rounded to ~10 m → { at, value }
+async function cached(key, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < 30 * 86400_000) return hit.value;
+  const value = await fn();
+  cache.set(key, { at: Date.now(), value });
+  if (cache.size > 1000) cache.delete(cache.keys().next().value);
+  return value;
+}
+const keyOf = (kind, lat, lon) => `${kind}:${lat.toFixed(4)},${lon.toFixed(4)}`;
+
+export function nearbyPlaces(lat, lon) {
+  return cached(keyOf('op', lat, lon), async () => {
+    const res = await politeFetch(OVERPASS, {
+      method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ data: overpassQuery(lat, lon) }), signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) throw new Error(`overpass ${res.status}`);
+    return placesFrom((await res.json()).elements, { lat, lon });
+  });
+}
+
+// The street the library is on: Hebrew name (or the local one) and English if OSM has it.
+export function streetAt(lat, lon) {
+  return cached(keyOf('nm', lat, lon), async () => {
+    const u = `${NOMINATIM}/reverse?format=jsonv2&zoom=17&namedetails=1&accept-language=he&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`;
+    const res = await politeFetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`nominatim ${res.status}`);
+    const j = await res.json();
+    if (j.category === 'highway' && j.namedetails?.name) {
+      const n = j.namedetails;
+      return { name: n.name, he: n['name:he'] || (/[֐-׿]/.test(n.name) ? n.name : null), en: n['name:en'] || (/^[\x20-\x7E]+$/.test(n.name) ? n.name : null) };
+    }
+    const road = j.address?.road || j.address?.pedestrian || null;
+    return road ? { name: road, he: /[֐-׿]/.test(road) ? road : null, en: /^[\x20-\x7E]+$/.test(road) ? road : null } : null;
+  });
+}
+
+// ---- checking a name
+
+const norm = (s) => String(s ?? '').normalize('NFC').replace(/[ְ-ׇ]/g, '') // no vowel points
+  .replace(/[׳`´‘’]/g, "'").replace(/[״“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+const STREET_WORDS_EN = /\s+(street|st\.?|road|rd\.?|avenue|ave\.?|boulevard|blvd\.?|lane|ln\.?|way|drive|dr\.?)$/i;
+const STREET_WORDS_HE = /^(רחוב|רח'|שדרות|שד'|דרך|סמטת|סמ')\s+/;
+
+// The proper names a name in this language may use: the places' and the street's, with and
+// without the street word ("King George Street" also as "King George").
+export function allowedNames(places, street, lng) {
+  const out = new Set();
+  for (const p of [...places, ...(street ? [street] : [])]) {
+    const n = norm(p[lng]);
+    if (!n) continue;
+    out.add(n);
+    out.add(lng === 'en' ? n.replace(STREET_WORDS_EN, '') : n.replace(STREET_WORDS_HE, ''));
+  }
+  return [...out].filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
+}
+
+const GENERIC = {
+  he: new Set(['ספרייה', 'ספריה', 'ספריית', 'ספרית', 'ספרים', 'ארון', 'תיבת', 'ליד', 'מול', 'על', 'יד', 'פינת', 'בפינת', 'רחוב', 'ברחוב', 'רח\'', 'שדרות', 'בשדרות',
+    'כיכר', 'בכיכר', 'רחוב', 'הרחוב', 'שליד', 'שמול', 'בצד', 'בכניסה', 'כניסה', 'צמוד', 'סמוך', 'בתוך', 'קרוב', 'רחוב', 'החלפת', 'רחובית', 'שכונתית', 'קטנה', 'עם', 'של', 'אצל', 'מאחורי', 'לפני', 'אחרי']),
+  en: new Set(['book', 'books', 'box', 'library', 'little', 'free', 'street', 'st', 'road', 'rd', 'avenue', 'ave', 'by', 'near', 'at', 'on', 'in', 'corner', 'of', 'the',
+    'and', 'opposite', 'next', 'to', 'outside', 'beside', 'behind', 'facing', 'shelf', 'exchange', 'swap', 'entrance', 'a']),
+};
+const HE_PREFIX = /^[בלהושמכ]{1,3}$/; // ב/ל/ה/ו/ש/מ/כ before a name: "בגן מאיר"
+
+// The name if it passes, else null with why (for the report).
+export function checkName(text, lng, names) {
+  let s = norm(text);
+  if (!s) return { ok: false, why: 'empty' };
+  if (s.length > MAX_LEN) return { ok: false, why: 'too long' };
+  if (lng === 'he' && !/[֐-׿]/.test(s)) return { ok: false, why: 'not Hebrew' };
+  if (lng === 'en' && /[֐-׿]/.test(s)) return { ok: false, why: 'Hebrew in English name' };
+  let rest = ` ${s} `, used = 0;
+  for (const n of names) {
+    if (rest.includes(n)) { rest = rest.split(n).join(' § '); used++; }
+  }
+  if (!used) return { ok: false, why: 'no known place' };
+  if (/\d/.test(rest)) return { ok: false, why: 'a number' };
+  const words = rest.split(/[\s,.:;"()/-]+|§/).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean);
+  const bad = words.filter((w) => !(GENERIC[lng].has(lng === 'en' ? w.toLowerCase() : w) || (lng === 'he' && HE_PREFIX.test(w))));
+  if (bad.length) return { ok: false, why: `unknown words: ${bad.join(' ')}` };
+  return { ok: true, name: s };
+}
+
+// ---- the fallback
+
+const streetHe = (s) => (STREET_WORDS_HE.test(norm(s)) ? s : `רחוב ${s}`);
+const streetEn = (s) => (STREET_WORDS_EN.test(norm(s)) || /\b(square|plaza|promenade)$/i.test(s) ? s : `${s} St`);
+const fit = (...tries) => tries.find((x) => x && norm(x).length <= MAX_LEN) ?? null;
+
+export function templateName(places, street) {
+  const p = places[0];
+  return {
+    he: fit(p?.he && street?.he && `ספרייה ליד ${p.he}, ${streetHe(street.he)}`, p?.he && `ספרייה ליד ${p.he}`, street?.he && `ספרייה ב${streetHe(street.he)}`),
+    en: fit(p?.en && street?.en && `Book box by ${p.en}, ${streetEn(street.en)}`, p?.en && `Book box by ${p.en}`, street?.en && `Book box on ${streetEn(street.en)}`),
+  };
+}
+
+// ---- the model
+
+export function prompt(places, street) {
+  const q = (s) => (s ? `"${s}"` : '(none)');
+  const list = places.map((p, i) => `${i + 1}. ${p.kind}: Hebrew ${q(p.he)}, English ${q(p.en)}, ${p.m} m away`).join('\n') || '(none)';
+  return `You name a free street library (a public book box) for a map, from what is near it in OpenStreetMap.
+Places near it:
+${list}
+Street it is on: Hebrew ${q(street?.he)}, English ${q(street?.en)}
+
+Pick the ONE place passers-by know best (a park, school, community centre, synagogue, square or library over a shop or an office; a closer one over a farther one). Then write a short name for the library in Hebrew and in English, like:
+  Hebrew: "ספרייה ליד גן מאיר, רחוב המלך ג'ורג'" or "ספרייה ליד גן מאיר"
+  English: "Book box by Meir Park, King George St" or "Book box by Meir Park"
+Rules:
+- Copy place and street names exactly as written above, in the same language. Use no other names.
+- No house numbers, no numbers at all.
+- At most ${MAX_LEN} characters each.
+- If the place has no English name, the English name may use the street alone ("Book box on King George St"); if there is nothing in English, "en" is null.
+- If no place fits, use the street alone. If there is nothing at all, both are null.
+Answer with only JSON: {"place": <number from the list or null>, "he": "<Hebrew name or null>", "en": "<English name or null>"}`;
+}
+
+async function askModel(text) {
+  const t0 = Date.now();
+  const res = await fetch(`${config.vision.url}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-GPU-Priority': 'normal', 'X-GPU-Expect': '1m' },
+    body: JSON.stringify({
+      model: config.vision.model, prompt: text, stream: false, think: false, format: 'json', keep_alive: '5m',
+      options: { temperature: 0, num_predict: 200, num_ctx: 4096 },
+    }),
+    signal: AbortSignal.timeout(config.vision.timeoutMs),
+  });
+  if (!res.ok) throw new Error(`model ${res.status}`);
+  const j = await res.json();
+  const raw = String(j.response ?? '');
+  const out = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+  // Ollama's own times (ns): what the card spent, apart from any wait in the GPU queue.
+  return { out, raw, ms: Date.now() - t0, gpuMs: Math.round(((j.load_duration ?? 0) + (j.prompt_eval_duration ?? 0) + (j.eval_duration ?? 0)) / 1e6), loadMs: Math.round((j.load_duration ?? 0) / 1e6) };
+}
+
+// The whole thing for one point: { he, en, by: 'model'|'template'|null, places, street, why, ms, gpuMs }.
+export async function suggestName(lat, lon, { privacy = checkPrivate } = {}) {
+  const t0 = Date.now();
+  const r = { he: null, en: null, by: null, places: [], street: null, why: [] };
+  try { r.places = await nearbyPlaces(lat, lon); } catch (err) { r.why.push(`overpass: ${err.message}`); }
+  try { r.street = await streetAt(lat, lon); } catch (err) { r.why.push(`nominatim: ${err.message}`); }
+  r.osmMs = Date.now() - t0;
+  if (!r.places.length && !r.street) { r.ms = Date.now() - t0; return r; }
+  const names = { he: allowedNames(r.places, r.street, 'he'), en: allowedNames(r.places, r.street, 'en') };
+  const passes = async (c) => {
+    const he = c.he && checkName(c.he, 'he', names.he), en = c.en && checkName(c.en, 'en', names.en);
+    if (c.he && !he.ok) r.why.push(`he "${c.he}": ${he.why}`);
+    if (c.en && !en.ok) r.why.push(`en "${c.en}": ${en.why}`);
+    const out = { he: he?.ok ? he.name : null, en: en?.ok ? en.name : null };
+    if (!out.he && !out.en) return null;
+    const p = await privacy(out.he, out.en);
+    if (p.flagged) { r.why.push(`private: ${p.reason}`); return null; }
+    return out;
+  };
+  try {
+    const m = await askModel(prompt(r.places, r.street));
+    Object.assign(r, { model: m.out, modelMs: m.ms, gpuMs: m.gpuMs, loadMs: m.loadMs });
+    const ok = await passes({ he: m.out?.he ?? null, en: m.out?.en ?? null });
+    if (ok) Object.assign(r, ok, { by: 'model', picked: r.places[Number(m.out.place) - 1] ?? null });
+  } catch (err) { r.why.push(`model: ${err.message}`); }
+  if (!r.by) {
+    const ok = await passes(templateName(r.places, r.street));
+    if (ok) Object.assign(r, ok, { by: 'template', picked: r.places[0] ?? null });
+  }
+  r.ms = Date.now() - t0;
+  return r;
+}
+
+// After a library was saved without a name. Writes only while it still has none.
+export async function autoNameLocation(id, { lang = 'he', log } = {}) {
+  const loc = await one('SELECT id, name, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon FROM locations WHERE id = $1', [id]);
+  if (!loc || loc.name) return null;
+  const r = await suggestName(loc.lat, loc.lon);
+  const name = (lang === 'en' ? r.en ?? r.he : r.he ?? r.en) ?? null;
+  const record = { he: r.he, en: r.en, by: r.by, picked: r.picked?.osm ?? null, street: r.street, places: r.places, why: r.why, ms: r.ms, gpu_ms: r.gpuMs ?? null, at: new Date().toISOString() };
+  const row = await one(
+    `UPDATE locations SET name = coalesce(name, $2), name_auto = (name IS NULL AND $2::text IS NOT NULL), auto_name = $3
+      WHERE id = $1 RETURNING name, name_auto`, [id, name, record]);
+  log?.info({ location: id, name: row?.name, auto: row?.name_auto, by: r.by, ms: r.ms, why: r.why }, 'library auto-name');
+  return { ...r, name };
+}
