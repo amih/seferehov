@@ -3,21 +3,24 @@
 // the vision model already on the card (text only) picks the place passers-by know best and
 // writes a short name in Hebrew and English. The name is checked: only places from the list,
 // no numbers, at most 60 characters, nothing private (privacy.js). Otherwise a plain
-// template from the nearest place and the street, or no name. Only when someone opens the
-// library's page or makes a scan at it (autoNameSoon), in the background, never in the reader's
+// template from the nearest place and the street, or no name. Only when a signed-in reader opens
+// the library's page or someone makes a scan at it (autoNameSoon), in the background, never in the reader's
 // way; a library within NEAR_M with the same name makes this one "ספרייה ב' ליד ..." (distinctNames).
 // The name is marked automatic (locations.name_auto) and anyone can change it like any other name.
 import { config } from './config.js';
-import { one, many } from './db.js';
+import { one, many, q } from './db.js';
 import { politeFetch } from './polite.js';
 import { checkPrivate } from './privacy.js';
-import { sendMail } from './mail.js';
+import { mailAdmins } from './mail.js';
 
 export const RADIUS_M = 150;
 export const MAX_LEN = 60;
-const UA = 'Seferehov/1.0 (street-library map; +https://seferehov.com/)';
-// The main Overpass server first, then a public mirror when it is down or refuses (it often answers 502/504).
-const OVERPASS = (process.env.OVERPASS_URLS || 'https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter').split(',');
+// Named, with a contact page: overpass-api.de answers 406 to a request without a proper User-Agent.
+export const UA = 'Seferehov/1.0 (street-library map; +https://seferehov.com/bot)';
+// The main Overpass server first, then public mirrors when it is down or refuses (it often answers
+// 502/504; the mirrors are slow some hours). One request per try, each host at most one every 2 s (polite.js).
+export const OVERPASS = (process.env.OVERPASS_URLS ||
+  'https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.private.coffee/api/interpreter').split(',');
 const NOMINATIM = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
 
 // What makes a place a landmark, and the word the model is shown for it.
@@ -55,6 +58,9 @@ const metres = (a, b) => {
   return Math.round(Math.sqrt(x * x + y * y) * R);
 };
 
+// Names in Latin letters, accents included ("Route de la Forêt", "Schonisweilerstraße"): good in English.
+export const LATIN = /^[\x20-\x7EÀ-ɏ’]+$/;
+
 // Overpass elements → places, nearest first, one per name.
 export function placesFrom(elements, at) {
   const out = [], seen = new Set();
@@ -62,7 +68,7 @@ export function placesFrom(elements, at) {
     const tags = e.tags ?? {}, pos = e.center ?? (e.lat != null ? { lat: e.lat, lon: e.lon } : null);
     if (!tags.name || !pos || tags.amenity === 'public_bookcase' || !isLandmark(tags)) continue;
     const he = tags['name:he'] || (/[֐-׿]/.test(tags.name) ? tags.name : null);
-    const en = tags['name:en'] || (/^[\x20-\x7EÀ-ɏ’]+$/.test(tags.name) ? tags.name : null);
+    const en = tags['name:en'] || (LATIN.test(tags.name) ? tags.name : null);
     const key = (he || '') + '|' + (en || '') + '|' + tags.name;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -105,14 +111,18 @@ export function streetAt(lat, lon) {
     const u = `${NOMINATIM}/reverse?format=jsonv2&zoom=17&namedetails=1&accept-language=he&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`;
     const res = await politeFetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`nominatim ${res.status}`);
-    const j = await res.json();
-    if (j.category === 'highway' && j.namedetails?.name) {
-      const n = j.namedetails;
-      return { name: n.name, he: n['name:he'] || (/[֐-׿]/.test(n.name) ? n.name : null), en: n['name:en'] || (/^[\x20-\x7E]+$/.test(n.name) ? n.name : null) };
-    }
-    const road = j.address?.road || j.address?.pedestrian || null;
-    return road ? { name: road, he: /[֐-׿]/.test(road) ? road : null, en: /^[\x20-\x7E]+$/.test(road) ? road : null } : null;
+    return streetFrom(await res.json());
   });
+}
+
+// Nominatim's answer → { name, he, en } or null. English: Latin letters, accents included.
+export function streetFrom(j) {
+  if (j?.category === 'highway' && j.namedetails?.name) {
+    const n = j.namedetails;
+    return { name: n.name, he: n['name:he'] || (/[֐-׿]/.test(n.name) ? n.name : null), en: n['name:en'] || (LATIN.test(n.name) ? n.name : null) };
+  }
+  const road = j?.address?.road || j?.address?.pedestrian || null;
+  return road ? { name: road, he: /[֐-׿]/.test(road) ? road : null, en: LATIN.test(road) ? road : null } : null;
 }
 
 // ---- checking a name
@@ -141,7 +151,9 @@ const GENERIC = {
   en: new Set(['book', 'books', 'box', 'library', 'little', 'free', 'street', 'st', 'road', 'rd', 'avenue', 'ave', 'by', 'near', 'at', 'on', 'in', 'corner', 'of', 'the',
     'and', 'opposite', 'next', 'to', 'outside', 'beside', 'behind', 'facing', 'shelf', 'exchange', 'swap', 'entrance', 'a']),
 };
-const HE_PREFIX = /^[בלהושמכ]{1,3}$/; // ב/ל/ה/ו/ש/מ/כ before a name: "בגן מאיר"
+const HE_PREFIX = /^[בלהושמכ]{1,3}$/;
+// The prompt's form (prompt()): a model that copies its <Place> / <מקום> gets no name.
+const PLACEHOLDER = /[<>]|\b(Place|Street)\s*>|מקום>|רחוב>/; // ב/ל/ה/ו/ש/מ/כ before a name: "בגן מאיר"
 
 // The name if it passes, else null with why (for the report).
 export function checkName(text, lng, names) {
@@ -150,6 +162,7 @@ export function checkName(text, lng, names) {
   if (s.length > MAX_LEN) return { ok: false, why: 'too long' };
   if (lng === 'he' && !/[֐-׿]/.test(s)) return { ok: false, why: 'not Hebrew' };
   if (lng === 'en' && /[֐-׿]/.test(s)) return { ok: false, why: 'Hebrew in English name' };
+  if (PLACEHOLDER.test(s)) return { ok: false, why: 'placeholder copied from the prompt' };
   let rest = ` ${s} `, used = 0;
   for (const n of names) {
     if (rest.includes(n)) { rest = rest.split(n).join(' § '); used++; }
@@ -165,7 +178,12 @@ export function checkName(text, lng, names) {
 // ---- the fallback
 
 const streetHe = (s) => (STREET_WORDS_HE.test(norm(s)) ? s : `רחוב ${s}`);
-const streetEn = (s) => (STREET_WORDS_EN.test(norm(s)) || /\b(square|plaza|promenade)$/i.test(s) ? s : `${s} St`);
+// A street word anywhere in the name, in the languages of the map: no " St" after it
+// ("Avenue Charles de Gaulle", "Place des Pasquiers", "Schonisweilerstraße", "Drottninggatan").
+const STREET_WORD = /(^|[\s'’-])(street|st\.?|road|rd\.?|avenue|ave\.?|boulevard|blvd\.?|lane|ln\.?|way|drive|dr\.?|square|plaza|promenade|place|rue|route|allée|allé|allee|gate|chemin|quai|impasse|via|viale|vicolo|calle|camino|paseo|rambla|avenida|rua|travessa|largo|piazza|piazzale|praça|praza|platz|weg|gasse|ring|damm|ufer|steig|straße|strasse|straat|laan|plein|gracht|kade|gata|gatan|gade|vej|veien|vegen|vei|katu|ulica|utca|close|crescent|court|terrace|parade|mews)(?=$|[\s,.'’-])/i;
+const STREET_SUFFIX = /\p{L}(straße|strasse|str\.|weg|gasse|platz|allee|damm|ufer|steig|straat|laan|plein|gracht|gatan|gata|gade|vej|veien|vegen|vei|katu|vägen|väg)$/iu;
+export const hasStreetWord = (s) => STREET_WORD.test(norm(s)) || norm(s).split(/\s+/).some((w) => STREET_SUFFIX.test(w));
+export const streetEn = (s) => (hasStreetWord(s) ? s : `${s} St`);
 const fit = (...tries) => tries.find((x) => x && norm(x).length <= MAX_LEN) ?? null;
 
 export function templateName(places, street) {
@@ -186,14 +204,15 @@ Places near it:
 ${list}
 Street it is on: Hebrew ${q(street?.he)}, English ${q(street?.en)}
 
-Pick the ONE place passers-by know best (a park, school, community centre, synagogue, square or library over a shop or an office; a closer one over a farther one). Then write a short name for the library in Hebrew and in English, like:
-  Hebrew: "ספרייה ליד גן מאיר, רחוב המלך ג'ורג'" or "ספרייה ליד גן מאיר"
-  English: "Book box by Meir Park, King George St" or "Book box by Meir Park"
+Pick the ONE place passers-by know best (a park, school, community centre, synagogue, square or library over a shop or an office; a closer one over a farther one). Then write a short name for the library in Hebrew and in English, in this form, with <Place> and <Street> replaced by names from the list above:
+  Hebrew: "ספרייה ליד <מקום>, <רחוב>" or "ספרייה ליד <מקום>"
+  English: "Book box by <Place>, <Street>" or "Book box by <Place>"
 Rules:
 - Copy place and street names exactly as written above, in the same language. Use no other names.
+- Never write a name that is not in the list above, and never the words <Place>, <Street>, <מקום> or <רחוב> themselves.
 - No house numbers, no numbers at all.
 - At most ${MAX_LEN} characters each.
-- If the place has no English name, the English name may use the street alone ("Book box on King George St"); if there is nothing in English, "en" is null.
+- If the place has no English name, the English name may use the street alone ("Book box on <Street>"); if there is nothing in English, "en" is null.
 - If no place fits, use the street alone. If there is nothing at all, both are null.
 Answer with only JSON: {"place": <number from the list or null>, "he": "<Hebrew name or null>", "en": "<English name or null>"}`;
 }
@@ -283,19 +302,24 @@ export function distinctNames({ he, en }, taken) {
 // ---- when: only when a library's page is opened or a scan is made at it (never a pass over all
 // the unnamed ones), in the background, one library at a time, each at most once per RETRY_HOURS,
 // at most PER_HOUR tries an hour. Ami gets an email when a library's second try fails and when
-// the hourly cap is reached (once that hour).
+// the hourly cap is reached (at most once a day).
 
 export const RETRY_HOURS = 2;
 export const PER_HOUR = Number(process.env.AUTONAME_PER_HOUR || 4); // a crawler opening many pages can't start a bulk run
 
-// To the admins (ADMIN_EMAILS), like the long-queue alert (busy.js).
-async function adminMail(subject, text, log) {
-  for (const to of config.adminEmails) await sendMail({ to, subject: `Seferehov: ${subject}`, text }, log ?? console);
+// To the admins (ADMIN_EMAILS), like the long-queue alert (busy.js); written to mail_log.
+async function adminMail(subject, text, log, kind = 'autoname') {
+  await mailAdmins({ subject: `Seferehov: ${subject}`, text, kind }, log ?? console);
 }
+// The hourly cap e-mail goes out at most once a day (CAP_MAIL_HOURS); mail_log remembers it over restarts.
+export const CAP_MAIL_HOURS = 24;
+const capMailedRecently = async () =>
+  Boolean((await q(`SELECT 1 FROM mail_log WHERE kind = 'autoname_cap' AND ok AND at > now() - make_interval(hours => $1) LIMIT 1`, [CAP_MAIL_HOURS])).rowCount);
 const running = new Set(); // library ids waiting or being named
 const recent = new Map(); // id → when last started here (saves a database write on every page view)
 let chain = Promise.resolve();
-let hour = { start: 0, n: 0, told: false };
+let hour = { start: 0, n: 0 };
+let capMailedAt = -Infinity;
 
 // The libraries near one point and their names, reader-given or automatic.
 const NEARBY_NAMES_SQL = `
@@ -306,18 +330,20 @@ const NEARBY_NAMES_SQL = `
 
 // Called from the library page and from a new scan. Returns at once; true if a try was started.
 // `loc` is the library row (or just { id }); a library with a name is never named again.
-export function autoNameSoon(loc, { lang = 'he', log, enabled = config.libraryAutoname, run = autoNameLocation, now = Date.now(), mail = adminMail } = {}) {
+export function autoNameSoon(loc, { lang = 'he', log, enabled = config.libraryAutoname, run = autoNameLocation, now = Date.now(), mail = adminMail, mailedRecently = capMailedRecently } = {}) {
   if (!enabled || !loc?.id || loc.name || loc.name_auto || running.has(loc.id)) return false;
   if (now - (recent.get(loc.id) ?? -Infinity) < RETRY_HOURS * 3600_000) return false;
-  if (now - hour.start >= 3600_000) hour = { start: now, n: 0, told: false };
+  if (now - hour.start >= 3600_000) hour = { start: now, n: 0 };
   if (hour.n >= PER_HOUR) {
-    if (!hour.told) {
-      hour.told = true;
-      Promise.resolve().then(() => mail('automatic library names reached the hourly cap',
-        `${PER_HOUR} libraries were given a try at an automatic name within the hour (AUTONAME_PER_HOUR=${PER_HOUR}).\n` +
-        `More libraries without a name were opened or scanned; they wait for the next hour (a later view or scan).\n` +
-        `First refused: library id ${loc.id}${loc.code ? ` (${config.baseUrl}/l/${loc.code})` : ''}.\n\nThis email is sent at most once an hour.`, log))
-        .catch((err) => log?.warn({ err }, 'auto-name cap email'));
+    if (now - capMailedAt >= CAP_MAIL_HOURS * 3600_000) {
+      capMailedAt = now;
+      Promise.resolve().then(async () => {
+        if (await mailedRecently()) return; // sent before a restart
+        await mail('automatic library names reached the hourly cap',
+          `${PER_HOUR} libraries were given a try at an automatic name within the hour (AUTONAME_PER_HOUR=${PER_HOUR}).\n` +
+          `More libraries without a name were opened by signed-in readers or scanned; they wait for the next hour (a later view or scan).\n` +
+          `First refused: library id ${loc.id}${loc.code ? ` (${config.baseUrl}/l/${loc.code})` : ''}.\n\nThis email is sent at most once a day.`, log, 'autoname_cap');
+      }).catch((err) => log?.warn({ err }, 'auto-name cap email'));
     }
     return false;
   }
@@ -332,7 +358,7 @@ export function autoNameSoon(loc, { lang = 'he', log, enabled = config.libraryAu
   return true;
 }
 
-export function _resetAutoName() { running.clear(); recent.clear(); chain = Promise.resolve(); hour = { start: 0, n: 0, told: false }; }
+export function _resetAutoName() { running.clear(); recent.clear(); chain = Promise.resolve(); hour = { start: 0, n: 0 }; capMailedAt = -Infinity; }
 export const _idle = () => chain;
 
 // Name one library. Claims it first in the database (the try time), so another server process
@@ -365,7 +391,7 @@ export async function autoNameLocation(id, { lang = 'he', log, db = { one, many 
       `Library ${loc.code}: ${config.baseUrl}/l/${loc.code}\n` +
       `Two tries at an automatic name found none. What failed this time:\n` +
       `${r.why.length ? r.why.map((w) => `- ${w}`).join('\n') : (r.places?.length || r.street ? '- no name passed the checks' : '- nothing named near it on the map (no places within 150 m, no street)')}\n\n` +
-      `It is tried again on a page view or scan ${RETRY_HOURS} hours or more from now.`, log).catch((err) => log?.warn({ err }, 'auto-name email'));
+      `It is tried again on a page view or scan ${RETRY_HOURS} hours or more from now.`, log, 'autoname_failed').catch((err) => log?.warn({ err }, 'auto-name email'));
   }
   return { ...r, he: d.he, en: d.en, mark: d.mark, name };
 }

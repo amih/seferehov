@@ -132,9 +132,12 @@ async function matomo() {
 async function readers() {
   return many(
     `SELECT u.id, u.screen_name, u.email, u.trust_level, u.created_at, u.google_sub IS NOT NULL AS google,
-            GREATEST(u.last_seen_at, a.last_act) AS last_seen,
+            GREATEST(u.last_seen_at, a.last_act) AS last_seen, u.last_login_at, u.signup_method,
+            u.signup_geo, u.last_geo, u.suspicion, u.cleared_at, u.invited_by,
+            EXISTS (SELECT 1 FROM blocks b WHERE b.kind = 'user' AND b.value = u.id::text AND b.lifted_at IS NULL
+                      AND (b.expires_at IS NULL OR b.expires_at > now())) AS blocked,
             COALESCE(k.karma, 0)::int AS karma, COALESCE(k.week, 0)::int AS week_points,
-            a.scans, a.reports, a.home_books, a.reviews, a.libraries, a.watches,
+            a.scans, a.reports, a.home_books, a.reviews, a.libraries, a.watches, a.books, a.edits, a.help_votes,
             (SELECT count(*) FROM push_subs p WHERE p.user_id = u.id)::int AS phones
        FROM users u
        LEFT JOIN (SELECT user_id, sum(points) AS karma, sum(points) FILTER (WHERE created_at > now() - interval '7 days') AS week
@@ -146,6 +149,9 @@ async function readers() {
             (SELECT count(*) FROM book_reviews WHERE user_id = u.id)::int AS reviews,
             (SELECT count(*) FROM locations WHERE created_by = u.id)::int AS libraries,
             (SELECT count(*) FROM book_watches WHERE user_id = u.id)::int AS watches,
+            (SELECT count(*) FROM (SELECT book_id FROM sightings WHERE user_id = u.id UNION SELECT book_id FROM my_books WHERE user_id = u.id) b)::int AS books,
+            ((SELECT count(*) FROM location_edits WHERE user_id = u.id) + (SELECT count(*) FROM book_fixes WHERE user_id = u.id))::int AS edits,
+            (SELECT count(*) FROM help_votes WHERE user_id = u.id)::int AS help_votes,
             (SELECT max(t) FROM (SELECT max(created_at) t FROM scans WHERE user_id = u.id
                UNION ALL SELECT max(created_at) FROM sightings WHERE user_id = u.id
                UNION ALL SELECT max(created_at) FROM my_books WHERE user_id = u.id
@@ -153,7 +159,7 @@ async function readers() {
       ORDER BY u.created_at DESC LIMIT 500`);
 }
 
-// One reader's last 50 actions, newest first: scans, reports, home books, reviews,
+// One reader's last 100 actions, newest first: scans, reports, home books, reviews,
 // libraries added, library checks, book fixes and alerts.
 async function readerActivity(userId) {
   return many(
@@ -166,10 +172,13 @@ async function readerActivity(userId) {
        UNION ALL SELECT r.updated_at, 'review', CASE WHEN r.rating IS NOT NULL THEN r.rating || '★' END, NULL, NULL, r.book_id FROM book_reviews r WHERE r.user_id = $1
        UNION ALL SELECT l.created_at, 'new library', l.status, l.code, l.name, NULL FROM locations l WHERE l.created_by = $1
        UNION ALL SELECT c.created_at, 'library check', c.state, l.code, l.name, NULL FROM location_checks c JOIN locations l ON l.id = c.location_id WHERE c.user_id = $1
+       UNION ALL SELECT e.created_at, 'library change', e.status || ' · ' || (SELECT string_agg(k, ', ') FROM jsonb_object_keys(e.changes) k), l.code, l.name, NULL
+         FROM location_edits e JOIN locations l ON l.id = e.location_id WHERE e.user_id = $1
+       UNION ALL SELECT h.created_at, 'help vote', NULL, NULL, NULL, NULL FROM help_votes h WHERE h.user_id = $1
        UNION ALL SELECT f.created_at, 'book fix', f.field || ' · ' || f.status || ' · ' || left(COALESCE(f.new_value, ''), 60), NULL, NULL, f.book_id FROM book_fixes f WHERE f.user_id = $1
        UNION ALL SELECT w.created_at, 'alert', w.kind || COALESCE(' · ' || w.query, ''), NULL, NULL, w.book_id FROM book_watches w WHERE w.user_id = $1
      ) a LEFT JOIN LATERAL (SELECT title FROM books WHERE id = a.book_id) b ON true
-     ORDER BY at DESC LIMIT 50`, [userId]);
+     ORDER BY at DESC LIMIT 100`, [userId]);
 }
 
 export default async function adminRoutes(app) {

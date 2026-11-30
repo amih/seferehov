@@ -41,6 +41,9 @@ import { startJobs } from './jobs.js';
 import { startIndexNow } from './indexnow.js';
 import busyRoutes, { startBusyWatch } from './busy.js';
 import noteRoutes from './notes.js';
+import { guardRequest, startGuard } from './guard.js';
+import { startNewUserMailer } from './newuser.js';
+import abuseRoutes from './abuse.js';
 
 const app = Fastify({ logger: true, trustProxy: '127.0.0.1', bodyLimit: 1024 * 1024 });
 
@@ -63,6 +66,9 @@ app.addHook('onRequest', async (req, reply) => {
     return reply.code(426).send({ error: 'update_required' });
   }
   req.user = await currentUser(req);
+  // Limits, blocks and the scraper guard (guard.js).
+  const refused = await guardRequest(req, reply);
+  if (refused) return refused;
 });
 
 uploadReceipts(app);
@@ -87,6 +93,7 @@ await app.register(enPage);
 await app.register(seoRoutes);
 await app.register(finderRoutes);
 await app.register(adminRoutes);
+await app.register(abuseRoutes);
 await app.register(outlineRoutes);
 await app.register(spineCheckRoutes);
 await app.register(busyRoutes);
@@ -134,3 +141,5 @@ startFixWorker(app.log);
 startJobs(app.log);
 startIndexNow(app.log);
 startBusyWatch(app.log);
+startGuard(app.log);
+startNewUserMailer(app.log);

@@ -1076,7 +1076,7 @@ Shelf photos are still read, but the vision model finds the spines instead: minu
 
 On the server: systemctl status seferehov-spines; journalctl -u seferehov-spines -n 50`;
   const log = { info: (o, m) => console.log(m ?? o), error: (o, m) => console.error(m ?? o) };
-  for (const to of config.adminEmails) await sendMail({ to, subject: 'Seferehov: the spine cutter is not answering', text }, log).catch((err) => console.error('cutter mail failed', err));
+  for (const to of config.adminEmails) await sendMail({ to, subject: 'Seferehov: the spine cutter is not answering', text, kind: 'cutter_down' }, log).catch((err) => console.error('cutter mail failed', err));
 }
 
 // Spine by spine, cut by the spine cutter: each cut-out is read as before (readCrop). Its

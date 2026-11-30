@@ -23,6 +23,8 @@ import { mergeDuplicates, skipMisreads, autoConfirmKnown, autoApproveSure, close
 import { absorbOsmTwin } from './duplicates.js';
 import { ownerOf } from './mybooks.js';
 import { sendMail } from './mail.js';
+import { noteEmptyScan, notePosition } from './suspect.js';
+import { actionTime, photoQuotaOk, newReaderLimit } from './guard.js';
 import { TRACE_DIR, here, purgeTraces, scope, step, traceFile, withTrace } from './trace.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -104,7 +106,12 @@ export default async function scanRoutes(app) {
         [Number(fields.replaces) || 0, loc.id]);
       if (r) { replaces = r.id; await closeIfDone(r.scan_id); }
     }
+    if (loc && !(await photoQuotaOk(req.user, loc.id, media.filter((m) => m.type === 'image').length))) {
+      await rm(dir, { recursive: true, force: true });
+      return newReaderLimit(reply, 'photos_per_library');
+    }
     const distance = loc ? await distanceTo(loc.id, parseLatLon(fields.lat, fields.lon)) : null;
+    await notePosition(req.user, parseLatLon(fields.lat, fields.lon), 'covers', { ref: id, at: actionTime(req), log: req.log }).catch((err) => req.log.warn({ err }, 'position'));
     const bookCode = normalizeIsbn(fields.isbn) ?? normalizeDanacode(fields.isbn);
     await q(
       `INSERT INTO scans(id, location_id, user_id, kind, media, distance_m, lang, source, book_code, owner, friend_name, replaces_item)
@@ -238,7 +245,13 @@ async function receiveShelf(req, reply, loc) {
     await rm(dir, { recursive: true, force: true });
     return reply.code(400).send({ error: 'no_media' });
   }
+  // A new reader's photos at one library in a day (guard.js).
+  if (loc && !(await photoQuotaOk(req.user, loc.id, media.length))) {
+    await rm(dir, { recursive: true, force: true });
+    return newReaderLimit(reply, 'photos_per_library');
+  }
   const distance = loc ? await distanceTo(loc.id, parseLatLon(fields.lat, fields.lon)) : null;
+  await notePosition(req.user, parseLatLon(fields.lat, fields.lon), 'scan', { ref: id, at: actionTime(req), log: req.log }).catch((err) => req.log.warn({ err }, 'position'));
   const kind = fields.kind === 'added' ? 'added' : 'seen';
   const lang = fields.lang === 'en' ? 'en' : 'he';
   await q(
@@ -338,7 +351,7 @@ async function emailFinished() {
     const url = !r.code ? `${config.baseUrl}${!found ? '/books/add' : r.n ? '/queue' : '/books'}`
       : !found ? `${config.baseUrl}/l/${r.code}/add` : `${config.baseUrl}/l/${r.code}${r.n ? '/check' : ''}`;
     const g = { auto: r.auto, mid: r.n - r.low, low: r.low, tidy: r.tidy };
-    await sendMail({ to: r.email, subject: T.subject(g), text: T.body(g, url) }, log);
+    await sendMail({ to: r.email, subject: T.subject(g), text: T.body(g, url), kind: 'scan_ready' }, log);
   }
 }
 
@@ -400,6 +413,7 @@ async function runScan(scan) {
   } finally {
     await keepOriginals(scan).catch((err) => log.warn({ err, scan: scan.id }, 'keep originals failed'));
     await rm(join(MEDIA_DIR, scan.id), { recursive: true, force: true });
+    if (scan.user_id) await noteEmptyScan(scan.user_id).catch((err) => log.warn({ err, scan: scan.id }, 'empty-scan signal'));
   }
 }
 

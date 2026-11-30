@@ -1,10 +1,14 @@
 import { dontTrackThisDevice } from './analytics.js';
 import { checkForUpdate, maybeApply } from './update.js';
 import { watched } from './net.js';
+import { t } from './i18n.js';
+
+// The server's limits (server/src/guard.js): a readable sentence instead of the code.
+const LIMIT_ERRORS = { rate_limited: 'err.rate_limited', new_reader_limit: 'err.new_reader_limit', blocked: 'err.blocked' };
 
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.error || `HTTP ${status}`);
+    super(LIMIT_ERRORS[body?.error] ? t(LIMIT_ERRORS[body.error]) : body?.error || `HTTP ${status}`);
     this.status = status;
     this.body = body;
   }

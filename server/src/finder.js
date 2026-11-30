@@ -244,7 +244,7 @@ async function notifyWatchers(log) {
           const link = `${config.baseUrl}/l/${h.code}`;
           // Each way the reader chose on /me: the phone, email, or both.
           if (h.notify_push) await sendPush(h.user_id, { title: `📚 ${h.title}`, body: T.push({ lib }), url: `/l/${h.code}` }, log);
-          if (h.notify_email) await sendMail({ to: h.email, subject: T.subject(h.title), text: T.body({ title: h.title, lib, place, link }) }, log);
+          if (h.notify_email) await sendMail({ to: h.email, subject: T.subject(h.title), text: T.body({ title: h.title, lib, place, link }), kind: 'book_alert' }, log);
           await q('UPDATE book_watches SET notified_at = now() WHERE id = $1', [h.id]);
         } catch (err) { log.error({ err }, 'watch mail failed'); }
       }

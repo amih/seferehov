@@ -492,14 +492,17 @@ test('first visit: the browser\'s language, unless the reader chose one', async 
   assert.equal((await open('he-IL', { query: '?lang=en' })).lang, 'en');
 });
 
-test('automatic library names: tried when the page is opened, once, never for crawlers or the others', async () => {
+test('automatic library names: tried when a signed-in reader opens the page, once, never for visitors, crawlers or the others', async () => {
   const c = new pg.Client(dbUrl);
   await c.connect();
   try {
     const tried = async (code) => (await c.query('SELECT auto_name_tried_at AS t, name FROM locations WHERE code = $1', [code])).rows[0];
-    const open = (code, ua = 'Mozilla/5.0 (Linux; Android 14) Mobile') => fetch(`${base}/api/locations/${code}`, { headers: { 'User-Agent': ua } });
+    const open = (code, ua = 'Mozilla/5.0 (Linux; Android 14) Mobile', signedIn = true) => fetch(`${base}/api/locations/${code}`,
+      { headers: { 'User-Agent': ua, ...(signedIn ? { Cookie: `seferehov_session=${S.readerToken}` } : {}) } });
     await Promise.all([open('AUTO01'), open('AUTO01')]); // two at once
     await open('AUTO02', 'Mozilla/5.0 (compatible; Googlebot/2.1)');
+    await open('AUTO02', 'Lightpanda/1.0');
+    await open('AUTO03', undefined, false); // a visitor (the 30 Nov scraper was one, on thousands of IPs)
     for (let i = 0; i < 20 && !(await tried('AUTO01')).t; i++) await sleep(250);
     const first = await tried('AUTO01');
     assert.ok(first.t, 'tried on the page view');
@@ -508,7 +511,57 @@ test('automatic library names: tried when the page is opened, once, never for cr
     await sleep(500);
     assert.equal((await tried('AUTO01')).t.getTime(), first.t.getTime());
     assert.equal((await tried('AUTO02')).t, null, 'not for a crawler');
-    assert.equal((await tried('AUTO03')).t, null, 'no pass over the other unnamed libraries');
+    assert.equal((await tried('AUTO03')).t, null, 'not for a visitor, and no pass over the other unnamed libraries');
     assert.equal((await tried(S.code)).t, null, 'a named library is never named');
+  } finally { await c.end(); }
+});
+
+test('limits and suspects: a scraper IP is refused; impossible travel blocks a new reader; the admin clears them', async () => {
+  const c = new pg.Client(dbUrl);
+  await c.connect();
+  try {
+    // One public IP (through the proxy header the server trusts from 127.0.0.1) opening library pages: 60 a minute, then 429.
+    const page = (ip) => fetch(`${base}/api/locations/${S.code}`, { headers: { 'X-Forwarded-For': ip, 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0' } });
+    let last;
+    for (let i = 0; i < 61; i++) last = await page('203.0.113.7');
+    assert.equal(last.status, 429);
+    const other = await fetch(`${base}/api/locations/${S.code}`, { headers: { 'X-Forwarded-For': '198.18.5.9', 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Safari/604.1', 'Accept-Language': 'he-IL' } });
+    assert.equal(other.status, 200, 'another visitor (another browser, another network) is not affected');
+
+    // A new reader at Tel Aviv's library, then at a library in Paris a minute later.
+    const u = Number((await c.query(`INSERT INTO users(email, screen_name, signup_method) VALUES ('suspect@example.com', 'Suspect', 'email') RETURNING id`)).rows[0].id);
+    const token = randomBytes(24).toString('hex');
+    await c.query(`INSERT INTO sessions(token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [createHash('sha256').update(token).digest(), u]);
+    await c.query(`INSERT INTO locations(code, name, geom, status, source) VALUES ('PARIS1', 'Paris box', ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326), 'approved', 'osm')`);
+    const own = (await c.query(`INSERT INTO locations(code, name, geom, status, created_by) VALUES ('SUSP01', 'Suspect box', ST_SetSRID(ST_MakePoint(34.7, 32.0), 4326), 'approved', $1) RETURNING id`, [u])).rows[0].id;
+    const check = (code, lat, lon) => fetch(`${base}/api/locations/${code}/check`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: `seferehov_session=${token}`, 'X-Forwarded-For': '198.51.100.20' }, body: JSON.stringify({ lat, lon, state: 'ok' }) });
+    assert.equal((await check(S.code, 32.0801234, 34.7801234)).status, 200);
+    assert.equal((await check('PARIS1', 48.8566123, 2.3522123)).status, 200);
+    const sig = (await c.query(`SELECT signal, points FROM suspect_signals WHERE user_id = $1`, [u])).rows;
+    assert.deepEqual(sig.map((r) => r.signal), ['travel']);
+    assert.equal((await c.query('SELECT suspicion FROM users WHERE id = $1', [u])).rows[0].suspicion, 60);
+    const third = await check(S.code, 32.0801234, 34.7801234);
+    assert.equal(third.status, 403, 'blocked after the impossible travel');
+    assert.equal((await third.json()).error, 'blocked');
+    assert.equal((await c.query('SELECT status FROM locations WHERE id = $1', [own])).rows[0].status, 'pending', 'their library back to review, not deleted');
+    for (let i = 0; i < 20 && !(await c.query(`SELECT 1 FROM mail_log WHERE kind = 'suspect_blocked'`)).rowCount; i++) await sleep(100);
+    assert.ok((await c.query(`SELECT 1 FROM mail_log WHERE kind = 'suspect_blocked' AND to_addr = 'admin@example.com'`)).rowCount, 'the admin was told (mail_log)');
+
+    // The admin: the reader with the score, then clear and trust.
+    const admin = { Cookie: `seferehov_session=${S.adminToken}` };
+    const list = await (await fetch(`${base}/api/admin/readers`, { headers: admin })).json();
+    const row = list.readers.find((r) => r.id === u);
+    assert.equal(row.suspicion, 60);
+    assert.equal(row.blocked, true);
+    const blocks = await (await fetch(`${base}/api/admin/blocks`, { headers: admin })).json();
+    assert.ok(blocks.blocks.some((b) => b.kind === 'user' && b.value === String(u) && b.active));
+    const cleared = await fetch(`${base}/api/admin/readers/${u}/clear`, { method: 'POST', headers: { ...admin, 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(cleared.status, 200);
+    assert.equal((await c.query('SELECT status FROM locations WHERE id = $1', [own])).rows[0].status, 'approved', 'content back');
+    assert.equal((await c.query('SELECT trust_level FROM users WHERE id = $1', [u])).rows[0].trust_level, 1);
+    assert.equal((await check(S.code, 32.0801234, 34.7801234)).status, 200, 'can write again');
+    const mails = await (await fetch(`${base}/api/admin/mail-log`, { headers: admin })).json();
+    assert.ok(mails.mails.some((m) => m.kind === 'suspect_blocked'));
   } finally { await c.end(); }
 });

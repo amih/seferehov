@@ -48,7 +48,7 @@ async function check(log) {
     `Tell the waiting readers (you see the email first; nothing is sent without your click):`,
     `${config.baseUrl}/admin#queue`,
   ].join('\n');
-  for (const to of config.adminEmails) await sendMail({ to, subject: `Seferehov: long queue, about ${hours(now.maxMins)} wait`, text }, log);
+  for (const to of config.adminEmails) await sendMail({ to, subject: `Seferehov: long queue, about ${hours(now.maxMins)} wait`, text, kind: 'busy_alert' }, log);
 }
 
 export function startBusyWatch(log) {
@@ -104,7 +104,7 @@ export default async function busyRoutes(app) {
     for (const r of tell) {
       const L = LETTER[r.lang];
       try {
-        await sendMail({ to: r.email, subject: L.subject, text: L.body(L.when(r.mins), `${config.baseUrl}/queue`) }, req.log);
+        await sendMail({ to: r.email, subject: L.subject, text: L.body(L.when(r.mins), `${config.baseUrl}/queue`), kind: 'busy_tell' }, req.log);
         await q(`UPDATE scans SET busy_told_at = now() WHERE id = ANY($1)`, [r.ids]);
         sent++;
       } catch (err) { req.log.error({ err, user: r.user_id }, 'busy email'); }

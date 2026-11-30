@@ -5,6 +5,8 @@ import { sendMail } from './mail.js';
 import { authUrl, exchangeCode } from './google.js';
 import { readForm } from './multipart.js';
 import { saveAvatar, fetchGoogleAvatar, removeUpload, avatarUrl } from './photos.js';
+import { recordSignup, recordLogin, recordSeen } from './newuser.js';
+import { loginLinkOk } from './guard.js';
 
 const SESSION_COOKIE = 'seferehov_session';
 const STATE_COOKIE = 'seferehov_oauth_state';
@@ -21,15 +23,14 @@ export async function currentUser(req) {
   if (!token) return null;
   const user = await one(
     `SELECT u.id, u.email, u.screen_name, u.trust_level, u.avatar_path, u.avatar_source,
-            u.google_sub IS NOT NULL AS has_google, u.google_picture, u.notify_email, u.notify_push
+            u.google_sub IS NOT NULL AS has_google, u.google_picture, u.notify_email, u.notify_push,
+            u.created_at, u.cleared_at, u.last_seen_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [sha256(token)],
   );
-  if (user) {
-    q(`UPDATE users SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '10 minutes')`, [user.id])
-      .catch(() => {});
-  }
+  // Last seen (and the IP and its place, for /admin), at most every 10 minutes.
+  if (user && (!user.last_seen_at || Date.now() - new Date(user.last_seen_at) > 600_000)) recordSeen(user.id, req).catch(() => {});
   return user;
 }
 
@@ -48,14 +49,14 @@ const cookieOpts = (maxAge) => ({
   maxAge,
 });
 
-async function startSession(reply, userId) {
+async function startSession(reply, userId, req) {
   const session = randomToken();
   await q(
     `INSERT INTO sessions(token_hash, user_id, expires_at)
      VALUES ($1, $2, now() + make_interval(days => $3))`,
     [sha256(session), userId, SESSION_DAYS],
   );
-  await q('UPDATE users SET last_login_at = now() WHERE id = $1', [userId]);
+  await recordLogin(userId, req);
   reply.setCookie(SESSION_COOKIE, session, cookieOpts(SESSION_DAYS * 86400));
 }
 
@@ -63,7 +64,7 @@ const initialTrust = (email) => (config.adminEmails.includes(email) ? 3 : 0);
 
 // A Google account is matched by its stable id first, then by email, so a
 // person who first signed in by email link ends up with one account.
-export async function userFromGoogle(g, log) {
+export async function userFromGoogle(g, log, req = null) {
   let user = await one('SELECT id, avatar_path, avatar_source FROM users WHERE google_sub = $1', [g.sub])
     ?? await one('SELECT id, avatar_path, avatar_source FROM users WHERE email = $1', [g.email]);
   if (user) {
@@ -78,6 +79,7 @@ export async function userFromGoogle(g, log) {
        RETURNING id, avatar_path, avatar_source`,
       [g.email, g.sub, g.picture, initialTrust(g.email)],
     );
+    if (req) await recordSignup(user.id, req, 'google').catch((err) => log.warn({ err }, 'signup record'));
   }
   // Keep the Google picture in step, unless the user uploaded their own.
   if (g.picture && user.avatar_source !== 'upload') {
@@ -103,6 +105,8 @@ export default async function authRoutes(app) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       return reply.code(400).send({ error: 'invalid_email' });
     }
+    // Sign-in e-mails: per IP and per address an hour (guard.js), on top of 5 per 15 minutes per IP.
+    if (!loginLinkOk(req.ip, email)) return reply.code(429).send({ error: 'too_many' });
     const token = randomToken();
     await q(
       `INSERT INTO login_tokens(token_hash, email, expires_at)
@@ -119,7 +123,7 @@ export default async function authRoutes(app) {
           subject: 'קישור הכניסה שלך לספרחוב',
           text: `לכניסה לספרחוב הקישו על הקישור:\n\n${link}\n\nהקישור עובד פעם אחת, ותוקפו ${LOGIN_TOKEN_MINUTES} דקות.\nאם לא ביקשתם אותו, אפשר להתעלם מהמייל הזה.`,
         };
-    await sendMail({ to: email, ...mail }, req.log);
+    await sendMail({ to: email, ...mail, kind: 'signin_link' }, req.log);
     return { ok: true };
   });
 
@@ -135,10 +139,11 @@ export default async function authRoutes(app) {
     const user = await one(
       `INSERT INTO users(email, trust_level) VALUES ($1, $2)
        ON CONFLICT (email) DO UPDATE SET trust_level = GREATEST(users.trust_level, EXCLUDED.trust_level)
-       RETURNING id`,
+       RETURNING id, (xmax = 0) AS inserted`,
       [row.email, initialTrust(row.email)],
     );
-    await startSession(reply, user.id);
+    if (user.inserted) await recordSignup(user.id, req, 'email').catch((err) => req.log.warn({ err }, 'signup record'));
+    await startSession(reply, user.id, req);
     return reply.redirect('/me?welcome=1');
   });
 
@@ -162,8 +167,8 @@ export default async function authRoutes(app) {
         clientSecret: config.google.clientSecret,
         redirectUri: googleRedirect(),
       });
-      const user = await userFromGoogle(g, req.log);
-      await startSession(reply, user.id);
+      const user = await userFromGoogle(g, req.log, req);
+      await startSession(reply, user.id, req);
       return reply.redirect('/me?welcome=1');
     } catch (err) {
       req.log.warn({ err }, 'google sign-in failed');

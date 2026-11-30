@@ -24,6 +24,8 @@ import { guessSituation, SURE } from './situation.js';
 import { autoConfirmKnown, autoApproveSure, closeIfDone } from './approvals.js';
 import { absorbOsmTwin } from './duplicates.js';
 import { autoNameSoon } from './autoname.js';
+import { photoQuotaOk, newReaderLimit, actionTime } from './guard.js';
+import { notePosition, noteNewLibrary } from './suspect.js';
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -56,6 +58,12 @@ export default async function captureRoutes(app) {
     const session = await openSession(req.user, fields.session, fields);
     if (!session) { await rm(tmp, { force: true }); return reply.code(404).send({ error: 'not_found' }); }
     await keepHints(session, fields.hints);
+    // A new reader's photos at one library in a day (guard.js); where the first photo was taken (suspect.js).
+    if (session.location_id && !(await photoQuotaOk(req.user, session.location_id, 1))) { await rm(tmp, { force: true }); return newReaderLimit(reply, 'photos_per_library'); }
+    if (seq === 0) {
+      const h = fields.hints ? cleanHints(fields.hints) : null;
+      if (h?.lat != null) await notePosition(req.user, { lat: h.lat, lon: h.lon }, 'camera', { ref: session.id, at: Number(fields.at) || actionTime(req), log: req.log }).catch(() => {});
+    }
     const path = `${seq}.img`;
     await copyFile(tmp, join(dirOf(session.id), path));
     await rm(tmp, { force: true });
@@ -307,7 +315,8 @@ export async function answerSituation(user, sessionId, answer) {
     const pos = parseLatLon(answer.lat ?? s.hints?.lat, answer.lon ?? s.hints?.lon);
     if (!pos) return { error: 'location_required', status: 422 };
     const loc = await createLocation(user, pos, { name: answer.name });
-    if (loc.error) return { ...loc, status: 409 };
+    if (!loc.error) await noteNewLibrary(user, { id: loc.id, pos }).catch(() => {});
+    if (loc.error) return { ...loc, status: loc.status ?? 409 };
     place = { location_id: loc.id, owner: null, friend_name: null, distance_m: 0 };
   } else if (kind === 'home' || kind === 'friend') {
     place = placeOf(kind, null, null, kind === 'friend' ? String(answer.friend_name ?? '').trim().slice(0, 80) || null : null);

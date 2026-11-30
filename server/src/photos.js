@@ -1,4 +1,5 @@
 import { mkdir, unlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import exifr from 'exifr';
@@ -36,11 +37,12 @@ export async function savePhoto(buffer, { userId, kind }) {
     .toFile(join(config.uploadDir, thumbRel));
 
   const row = await one(
-    `INSERT INTO photos(id, user_id, kind, path, thumb_path, width, height, exif_geom)
+    `INSERT INTO photos(id, user_id, kind, path, thumb_path, width, height, exif_geom, sha256)
      VALUES ($1, $2, $3, $4, $5, $6, $7,
-             CASE WHEN $8::float8 IS NULL THEN NULL ELSE ST_MakePoint($9, $8)::geography END)
-     RETURNING id, path, thumb_path`,
-    [id, userId, kind, rel, thumbRel, info.width, info.height, gps?.latitude ?? null, gps?.longitude ?? null],
+             CASE WHEN $8::float8 IS NULL THEN NULL ELSE ST_MakePoint($9, $8)::geography END, $10)
+     RETURNING id, path, thumb_path, sha256`,
+    [id, userId, kind, rel, thumbRel, info.width, info.height, gps?.latitude ?? null, gps?.longitude ?? null,
+      createHash('sha256').update(buffer).digest('hex')], // the same photo sent for two libraries (suspect.js)
   );
   // A book's cover: cut out of the background and straightened, in the background.
   if (kind === 'cover' || kind === 'back') cropPhotoLater(row.id, buffer);

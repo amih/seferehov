@@ -8,7 +8,7 @@ import { todoTabs } from '../todo.js';
 // For the admin only (English): the public pages search engines see, cover texts that
 // wait for a check, readers' reviews (to hide one), how the app is used (counts) with
 // Matomo's visitor numbers, and the readers one by one.
-const TABS = [['pages', 'Search pages'], ['texts', 'Cover texts'], ['reviews', 'Reviews'], ['stats', 'Activity'], ['readers', 'Readers'], ['camera', 'Camera'], ['queue', 'Queue']];
+const TABS = [['pages', 'Search pages'], ['texts', 'Cover texts'], ['reviews', 'Reviews'], ['stats', 'Activity'], ['readers', 'Readers'], ['mail', 'Mail log'], ['blocks', 'Blocks'], ['camera', 'Camera'], ['queue', 'Queue']];
 
 export default async function adminView(root) {
   const me = await getMe();
@@ -36,6 +36,11 @@ export default async function adminView(root) {
   const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const country = (cc) => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(cc); } catch { return cc; } };
   const he = lang() === 'he';
+  // The readers, mail log and blocks parts in the reader's language (the rest of /admin is English).
+  const L = (en, heText) => (he ? heText : en);
+  const place = (g) => (g ? esc([g.city, g.cc].filter(Boolean).join(', ')) : '—');
+  const when = (d) => (d ? new Date(d).toLocaleString(he ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+  const openReader = Number(new URLSearchParams(location.search).get('reader')) || null;
   const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
@@ -165,13 +170,41 @@ export default async function adminView(root) {
     const LEVEL = ['new', 'trusted', 'reviewer', 'admin'];
     return `<div class="stat-row">${[['Readers', readers.length], ['Joined in 7 days', count((r) => since(r.created_at, 7))],
       ['In today', count((r) => since(r.last_seen, 1))], ['In this week', count((r) => since(r.last_seen, 7))],
-      ['Did something', count((r) => r.scans + r.reports + r.home_books + r.reviews)], ['Phone alerts on', count((r) => r.phones)]]
+      ['Did something', count((r) => r.scans + r.reports + r.home_books + r.reviews)], ['Phone alerts on', count((r) => r.phones)],
+      [L('Suspects', 'חשודים'), count((r) => r.suspicion > 0 && !r.cleared_at)], [L('Blocked', 'חסומים'), count((r) => r.blocked)]]
         .map(([k, v]) => `<div class="stat"><b>${n(v)}</b><span>${k}</span></div>`).join('')}</div>
-      <p class="muted small">Newest first. "Last in": last visit while signed in, or last report. Points: all time (this week). ▸ shows what a reader did.</p>
-      ${table(['Reader', 'Joined', 'Last in', 'Points', 'Scans', 'Reports', 'At home', 'Reviews', 'Libraries', 'Alerts', '📱'], readers.map((r) => [
-        `<button class="link small" data-activity="${r.id}" aria-label="Activity">▸</button> <a href="/r/${r.id}" dir="auto">${esc(r.screen_name || '(no name yet)')}</a><br><span class="muted small">${esc(r.email)}${r.google ? ' · G' : ''}${r.trust_level ? ` · ${LEVEL[r.trust_level]}` : ''}</span>`,
-        day(r.created_at), ago(r.last_seen), `${n(r.karma)}${r.week_points ? ` <span class="muted small">(+${n(r.week_points)})</span>` : ''}`,
-        n(r.scans), n(r.reports), n(r.home_books), n(r.reviews), n(r.libraries), n(r.watches), r.phones ? '✓' : '']))}`;
+      <p class="muted small">${L('Newest first. "Last in": last visit while signed in, or last report. Points: all time (this week). ▸ shows what a reader did, why they are suspected, and what you can do. Places from the IP (DB-IP, on our server): at sign-up → last seen.',
+        'החדשים ראשונים. "נכנס לאחרונה": ביקור מחובר או דיווח אחרון. ▸ מראה מה הקורא עשה, למה הוא חשוד ומה אפשר לעשות. מקום לפי כתובת ה-IP (DB-IP, בשרת שלנו): בהרשמה ← לאחרונה.')}</p>
+      ${table(['Reader', L('Signed up with', 'הרשמה'), 'Joined', L('Last login', 'כניסה אחרונה'), 'Last in', L('Place', 'מקום'), 'Points', 'Scans', L('Books', 'ספרים'), 'Reports', 'At home',
+        L('Libraries', 'ספריות'), L('Edits', 'עריכות'), 'Reviews', L('Help votes', 'הצבעות'), 'Alerts', '📱', L('Suspicion', 'חשד')], readers.map((r) => [
+        `<button class="link small" data-activity="${r.id}" aria-label="Activity">${r.id === openReader ? '▾' : '▸'}</button> #${r.id} <a href="/r/${r.id}" dir="auto">${esc(r.screen_name || '(no name yet)')}</a><br><span class="muted small">${esc(r.email)}${r.trust_level ? ` · ${LEVEL[r.trust_level]}` : ''}</span>`,
+        r.signup_method === 'google' || (!r.signup_method && r.google) ? 'Google' : L('e-mail link', 'קישור במייל'),
+        day(r.created_at), ago(r.last_login_at), ago(r.last_seen), `${place(r.signup_geo)}${r.last_geo && JSON.stringify(r.last_geo) !== JSON.stringify(r.signup_geo) ? ` → ${place(r.last_geo)}` : ''}`,
+        `${n(r.karma)}${r.week_points ? ` <span class="muted small">(+${n(r.week_points)})</span>` : ''}`,
+        n(r.scans), n(r.books), n(r.reports), n(r.home_books), n(r.libraries), n(r.edits), n(r.reviews), n(r.help_votes), n(r.watches), r.phones ? '✓' : '',
+        `${r.blocked ? `<b>⛔ ${L('blocked', 'חסום')}</b> ` : ''}${r.suspicion ? `<b>${n(r.suspicion)}</b>` : '—'}${r.cleared_at ? ` <span class="muted small">${L('cleared', 'אושר')}</span>` : ''}`]))}`;
+  }
+
+  async function mailTab() {
+    const d = await api('/api/admin/mail-log');
+    return `<p class="muted small">${L('Every e-mail the app sent, newest first (the last 300). Failed ones in bold.', 'כל המיילים שהאפליקציה שלחה, החדשים ראשונים (300 האחרונים). מיילים שנכשלו מודגשים.')}</p>
+      ${table([L('Kind', 'סוג'), L('Sent', 'נשלחו'), L('Failed', 'נכשלו'), L('Last', 'אחרון')], d.kinds.map((k) => [esc(k.kind), n(k.n - k.failed), k.failed ? `<b>${n(k.failed)}</b>` : '0', when(k.last)]))}
+      ${table([L('When', 'מתי'), L('Kind', 'סוג'), L('To', 'אל'), L('Subject', 'נושא'), '', ''], d.mails.map((m) => [
+        when(m.at), esc(m.kind), esc(m.to_addr), `<span dir="auto">${esc(m.subject)}</span>`, m.ok ? '✓' : `<b>✕ ${esc(m.error ?? '')}</b>`, m.user_id ? `<a href="/admin?reader=${m.user_id}#readers">#${m.user_id}</a>` : '']))}`;
+  }
+
+  async function blocksTab() {
+    const d = await api('/api/admin/blocks');
+    const lim = d.limits;
+    return `<p>${L('Library-page guard', 'שומר דפי הספריות')}: <b>${d.guard.on ? L('on', 'פעיל') : L('off', 'כבוי')}</b> · ${L('anonymous library pages this minute', 'דפי ספרייה אנונימיים בדקה הזאת')}: ${n(d.guard.anonThisMinute)} (${L('guard from', 'השומר מתחיל מעל')} ${lim.GLOBAL_ANON_PER_MIN})</p>
+      ${d.blocks.length ? table([L('What', 'מה'), L('Why', 'למה'), L('Since', 'מאז'), L('Until', 'עד'), ''], d.blocks.map((b) => [
+        b.kind === 'user' ? `<a href="/admin?reader=${esc(b.value)}#readers">#${esc(b.value)} ${esc(b.screen_name ?? '')}</a> <span class="muted small">${esc(b.email ?? '')}</span>` : `IP ${esc(b.value)}`,
+        esc(b.reason), when(b.created_at), b.lifted_at ? `${L('lifted', 'הוסר')} ${when(b.lifted_at)}` : b.expires_at ? when(b.expires_at) : L('until lifted', 'עד שמסירים'),
+        b.active ? `<button class="btn small" data-lift="${b.id}">${L('Unblock', 'הסרת חסימה')}</button>` : '']))
+        : `<p class="note">${L('No blocks.', 'אין חסימות.')}</p>`}
+      <details><summary><h2>${L('Limits', 'מגבלות')}</h2></summary>
+        ${table([L('Kind', 'סוג'), L('Reader: an hour / a day', 'קורא: בשעה / ביום'), L(`First ${lim.NEW_DAYS} days`, `${lim.NEW_DAYS} הימים הראשונים`)], Object.entries(lim.LIMITS).map(([k, v]) => [k, v.user.join(' / '), v.fresh.join(' / ')]))}
+        <p class="muted small">${L('New readers', 'קוראים חדשים')}: ${lim.NEW_PHOTOS_PER_LIBRARY_DAY} ${L('photos per library a day', 'תמונות לספרייה ביום')} · IP: ${lim.IP_WRITES.join(' / ')} ${L('writes a minute / an hour', 'כתיבות בדקה / בשעה')} · ${L('library pages per IP', 'דפי ספרייה ל-IP')}: ${lim.READ_IP.join(' / ')} · ${L('blocked at suspicion', 'חסימה בציון חשד')} ${lim.BLOCK_AT}</p></details>`;
   }
 
   function stats() {
@@ -226,7 +259,14 @@ export default async function adminView(root) {
     try {
       if (tab === 'texts') { body.innerHTML = await texts(); return; }
       if (tab === 'reviews') { body.innerHTML = await reviews(); return; }
-      if (tab === 'readers') { body.innerHTML = await readersTab(); return; }
+      if (tab === 'readers') {
+        body.innerHTML = await readersTab();
+        const open = openReader && body.querySelector(`[data-activity="${openReader}"]`);
+        if (open) { open.textContent = '▸'; toggleActivity(open); open.closest('tr').scrollIntoView({ block: 'center' }); }
+        return;
+      }
+      if (tab === 'mail') { body.innerHTML = await mailTab(); return; }
+      if (tab === 'blocks') { body.innerHTML = await blocksTab(); return; }
       if (tab === 'camera') { body.innerHTML = await camera(); return; }
       if (tab === 'queue') { body.innerHTML = await queueTab(); return; }
       data ??= await api('/api/admin/overview');
@@ -243,7 +283,7 @@ export default async function adminView(root) {
     btn.textContent = '▾';
     const row = document.createElement('tr');
     row.className = 'activity-row';
-    row.innerHTML = `<td colspan="11"><p class="muted small">Loading…</p></td>`;
+    row.innerHTML = `<td colspan="18"><p class="muted small">Loading…</p></td>`;
     tr.after(row);
     try {
       const { activity } = await api(`/api/admin/readers/${btn.dataset.activity}`);
@@ -252,6 +292,15 @@ export default async function adminView(root) {
         ${a.book_id ? ` · <a href="/b/${a.book_id}" dir="auto">${esc(a.title ?? `#${a.book_id}`)}</a>` : ''}
         ${a.code ? ` · <a href="/l/${esc(a.code)}" dir="auto">${esc(a.place || a.code)}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Nothing yet.</p>';
       row.firstElementChild.insertAdjacentHTML('beforeend', `<p><button class="btn small danger" data-revert-fixes="${btn.dataset.activity}">↩ Undo all this reader's book fixes</button></p>`);
+      const sg = await api(`/api/admin/readers/${btn.dataset.activity}/signals`);
+      const uid = btn.dataset.activity;
+      row.firstElementChild.insertAdjacentHTML('beforeend', `<h3>${L('Suspicion', 'חשד')}: ${n(sg.score)}</h3>
+        ${sg.reasons.length ? `<ul class="activity-list">${sg.reasons.map((r) => `<li><b>${n(r.points)}</b> ${esc(r.text)}${r.n > 1 ? ` ×${r.n}` : ''} <span class="muted small">${when(r.last)} ${esc(r.detail ? JSON.stringify(r.detail) : '')}</span></li>`).join('')}</ul>`
+          : `<p class="muted small">${L('No signals.', 'אין סימנים.')}</p>`}
+        <p class="row"><button class="btn small" data-reader-act="clear" data-id="${uid}">✓ ${L('Clear and trust', 'ניקוי ואמון')}</button>
+          <button class="btn small" data-reader-act="block" data-id="${uid}">⛔ ${L('Block writes', 'חסימת כתיבה')}</button>
+          <button class="btn small danger" data-reader-act="remove" data-id="${uid}">🗑 ${L('Remove content and block', 'הסרת התוכן וחסימה')}</button>
+          <button class="btn small" data-reader-act="restore" data-id="${uid}">↩ ${L('Bring content back', 'החזרת התוכן')}</button></p>`);
     } catch (err) { row.firstElementChild.innerHTML = `<p class="note">${esc(err.message)}</p>`; }
   }
 
@@ -261,6 +310,25 @@ export default async function adminView(root) {
       if (!await confirmDialog('Email these readers that their photos wait longer than usual?', 'Send')) return;
       bt.disabled = true;
       await api('/api/admin/busy/tell', { method: 'POST', json: {} }).then((r) => { toast(`${r.sent} sent`); show(); }, (err) => { toast(err.message); bt.disabled = false; });
+      return;
+    }
+    const ra = e.target.closest('[data-reader-act]');
+    if (ra) {
+      const what = ra.dataset.readerAct;
+      const ask = { clear: L('Lift the block, bring their content back and trust this reader?', 'להסיר את החסימה, להחזיר את התוכן ולתת אמון בקורא?'),
+        block: L('Block this reader from changing anything?', 'לחסום את הקורא משינויים?'),
+        remove: L("Reject this reader's libraries, reports and changes, dismiss their scans, hide their reviews, and block them? (Can be brought back.)", 'לדחות את הספריות, הדיווחים והשינויים של הקורא, לבטל את הסריקות, להסתיר ביקורות ולחסום? (אפשר להחזיר.)'),
+        restore: L('Bring back the content that was hidden or removed?', 'להחזיר את התוכן שהוסתר או הוסר?') }[what];
+      if (!await confirmDialog(ask, L('Yes', 'כן'))) return;
+      ra.disabled = true;
+      await api(`/api/admin/readers/${ra.dataset.id}/${what}`, { method: 'POST', json: {} })
+        .then((r) => { toast(JSON.stringify(r)); show(); }, (err) => { toast(err.message); ra.disabled = false; });
+      return;
+    }
+    const lift = e.target.closest('[data-lift]');
+    if (lift) {
+      lift.disabled = true;
+      await api(`/api/admin/blocks/${lift.dataset.lift}/lift`, { method: 'POST', json: {} }).then(show, (err) => { toast(err.message); lift.disabled = false; });
       return;
     }
     const act = e.target.closest('[data-activity]');

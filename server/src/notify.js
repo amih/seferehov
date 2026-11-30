@@ -58,7 +58,7 @@ async function notifyAdmins(log) {
     sightings.n && `${sightings.n} book ${sightings.n === 1 ? 'report' : 'reports'}`,
     users.length && `${users.length} new ${users.length === 1 ? 'user' : 'users'}`,
   ].filter(Boolean).join(', ')}`;
-  for (const to of config.adminEmails) await sendMail({ to, subject, text: lines.join('\n') }, log);
+  for (const to of config.adminEmails) await sendMail({ to, subject, text: lines.join('\n'), kind: 'review_digest' }, log);
   await mark(now);
 }
 

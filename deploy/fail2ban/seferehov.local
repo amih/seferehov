@@ -1,0 +1,11 @@
+# The app already refused the IP (blocks table, 1 hour); this closes ports 80/443 to it for
+# the same hour. The app never writes the line for admins' IPs or private networks.
+[seferehov]
+enabled  = true
+backend  = systemd
+journalmatch = _SYSTEMD_UNIT=seferehov.service
+filter   = seferehov
+maxretry = 1
+findtime = 600
+bantime  = 3600
+port     = http,https

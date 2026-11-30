@@ -211,6 +211,13 @@ document.addEventListener('seferehov:lang', () => { translateShell(); render(); 
 applyLang();
 translateShell();
 
+// The first page and referrer of this browser's first visit, kept a year, so that when the
+// visitor signs up the admins see where they came from (server/src/newuser.js). Never sent elsewhere.
+if (!document.cookie.includes('seferehov_first=')) {
+  const first = JSON.stringify({ p: (location.pathname + location.search).slice(0, 200), r: document.referrer.slice(0, 200), t: new Date().toISOString(), l: lang() });
+  document.cookie = `seferehov_first=${encodeURIComponent(first)}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+}
+
 initMenu();
 initFrame();
 

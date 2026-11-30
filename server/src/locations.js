@@ -14,9 +14,12 @@ import { checkPrivate } from './privacy.js';
 import { waitingFor } from './finder.js';
 import { helpCount } from './help.js';
 import { autoNameSoon } from './autoname.js';
+import { libraryQuotaOk, newReaderLimit, actionTime } from './guard.js';
+import { notePosition, noteNewLibrary } from './suspect.js';
+import { geoOf } from './geoip.js';
 
 const DUPLICATE_RADIUS_M = 25;
-const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit/i;
+const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|lightpanda/i;
 export const SIGHTING_KINDS = ['seen', 'added', 'taken', 'gone'];
 export const CHECK_STATES = ['ok', 'messy', 'damaged', 'empty', 'missing'];
 const MAP_LIMIT = 5000;
@@ -153,8 +156,9 @@ export default async function locationRoutes(app) {
       if (to) return reply.code(404).send({ error: 'merged', code: to.code });
     }
     if (!visibleTo(loc, req.user)) return reply.code(404).send({ error: 'not_found' });
-    // No name yet: one from what is near it on the map, in the background (LIBRARY_AUTONAME=1). Not for crawlers.
-    if (!BOT_UA.test(req.headers['user-agent'] ?? '')) autoNameSoon(loc, { log: req.log });
+    // No name yet: one from what is near it on the map, in the background (LIBRARY_AUTONAME=1).
+    // Only for signed-in readers (a scraper with thousands of IPs used up the hourly tries, 30 Nov 2026), never crawlers.
+    if (req.user && !BOT_UA.test(req.headers['user-agent'] ?? '')) autoNameSoon(loc, { log: req.log });
     const photo = loc.photo_id && await one('SELECT path, thumb_path FROM photos WHERE id = $1', [loc.photo_id]);
     const books = await many(PRESENT_BOOKS_SQL, [loc.id]);
     const taken = await many(TAKEN_BOOKS_SQL, [loc.id]);
@@ -205,6 +209,7 @@ export default async function locationRoutes(app) {
     const { fields, files } = await readForm(req);
     const pos = parseLatLon(fields.lat, fields.lon);
     if (!pos) return reply.code(400).send({ error: 'location_required' });
+    await notePosition(req.user, pos, 'library', { at: actionTime(req), log: req.log }).catch((err) => req.log.warn({ err }, 'position'));
 
     // The same reader sending the same library twice (a double tap, a retry): the first one.
     const again = await one(
@@ -223,6 +228,8 @@ export default async function locationRoutes(app) {
       );
       if (dup) return reply.code(409).send({ error: 'nearby_exists', location: dup });
     }
+    // A new reader: at most 2 new libraries in 24 hours (guard.js).
+    if (!(await libraryQuotaOk(req.user, { log: req.log }))) return newReaderLimit(reply, 'libraries_per_day');
 
     const name = String(fields.name ?? '').trim().slice(0, 120) || null;
     const description = String(fields.description ?? '').trim().slice(0, 1000) || null;
@@ -237,6 +244,7 @@ export default async function locationRoutes(app) {
 
     const loc = await insertLocation(req.user, pos, { name, description, status, restricted, photoId: photo?.id ?? null,
       privacyFlag: privacy.flagged ? { reason: privacy.reason, snippets: privacy.snippets } : null });
+    await noteNewLibrary(req.user, { id: loc.id, pos, photo, ipGeo: await geoOf(req.ip) }, { log: req.log }).catch((err) => req.log.warn({ err }, 'library signals'));
     return { location: { code: loc.code, status: loc.status } };
   });
 
@@ -249,6 +257,7 @@ export default async function locationRoutes(app) {
     if (distance == null || distance > config.maxReportDistanceM) {
       return reply.code(422).send({ error: 'too_far', distance });
     }
+    await notePosition(req.user, parseLatLon(req.body?.lat, req.body?.lon), 'check', { ref: loc.code, log: req.log }).catch(() => {});
     const state = CHECK_STATES.includes(req.body?.state) ? req.body.state : 'ok';
     await tx(async (db) => {
       await db.query('UPDATE locations SET last_checked_at = now() WHERE id = $1', [loc.id]);
@@ -364,6 +373,7 @@ export default async function locationRoutes(app) {
     if (!book) return reply.code(404).send({ error: 'book_not_found' });
 
     const distance = await distanceTo(loc.id, parseLatLon(fields.lat, fields.lon));
+    await notePosition(req.user, parseLatLon(fields.lat, fields.lon), 'report', { ref: loc.code, at: actionTime(req), log: req.log }).catch(() => {});
     const photo = files.photo && await savePhoto(files.photo, { userId: req.user.id, kind: 'cover' });
     const back = files.back && await savePhoto(files.back, { userId: req.user.id, kind: 'back' });
     const s = await recordSighting({ user: req.user, loc, book, kind, distance, photoId: photo?.id, backPhotoId: back?.id });
@@ -436,7 +446,8 @@ function insertLocation(user, pos, { name = null, description = null, status, re
 
 // A new library from the one camera (the reader answered "a new public library here"): the
 // usual review applies; another library within DUPLICATE_RADIUS_M is { error: 'nearby_exists' }.
-export async function createLocation(user, pos, { name = null } = {}) {
+export async function createLocation(user, pos, { name = null, log } = {}) {
+  if (!(await libraryQuotaOk(user, { log }))) return { error: 'new_reader_limit', status: 429 };
   const dup = await one(
     `SELECT code, name FROM locations WHERE status <> 'rejected' AND ST_DWithin(geom, ST_MakePoint($1, $2)::geography, $3)
       ORDER BY geom <-> ST_MakePoint($1, $2)::geography LIMIT 1`, [pos.lon, pos.lat, DUPLICATE_RADIUS_M]);

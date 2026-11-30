@@ -103,7 +103,7 @@ export default async function offerRoutes(app) {
     await q('INSERT INTO offer_messages(my_book_id, from_user, body) VALUES ($1, $2, $3)', [o.id, req.user.id, text]);
     const T = TEXT[o.lang === 'en' ? 'en' : 'he'];
     await sendMail({ to: o.email, replyTo: me.email, subject: T.subject(o.title),
-      text: T.body({ title: o.title, name: me.screen_name, text, url: config.baseUrl + bookPath({ id: o.book_id, title: o.title }) }) }, req.log);
+      text: T.body({ title: o.title, name: me.screen_name, text, url: config.baseUrl + bookPath({ id: o.book_id, title: o.title }) }), kind: 'offer_message', userId: req.user.id }, req.log);
     return { ok: true };
   });
 }

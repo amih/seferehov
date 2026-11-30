@@ -1,0 +1,11 @@
+# Copy to /etc/systemd/system/ and set User/paths (see README). The monthly IP → place file (deploy/geoip-refresh.sh).
+[Unit]
+Description=Seferehov: refresh the local GeoIP file (DB-IP City Lite)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=APP_USER
+ExecStart=APP_DIR/deploy/geoip-refresh.sh
+Nice=19
+IOSchedulingClass=idle

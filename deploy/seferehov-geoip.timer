@@ -1,0 +1,9 @@
+[Unit]
+Description=Monthly GeoIP file refresh (DB-IP publishes a new one early each month)
+
+[Timer]
+OnCalendar=*-*-06 05:10
+Persistent=true
+
+[Install]
+WantedBy=timers.target

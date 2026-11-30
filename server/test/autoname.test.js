@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placesFrom, allowedNames, checkName, templateName, overpassQuery, kindOf, suggestName } from '../src/autoname.js';
+import { placesFrom, allowedNames, checkName, templateName, overpassQuery, kindOf, suggestName, streetFrom, streetEn, hasStreetWord, prompt, OVERPASS, UA } from '../src/autoname.js';
 
 const at = { lat: 31.7780, lon: 35.2200 };
 const elements = [
@@ -124,30 +124,49 @@ test('trigger: a failed try (Overpass down) is repeated after 2 hours at the ear
   assert.equal(n, 2);
 });
 
-test('trigger: many page views in an hour (a crawler) start at most 4 tries; Ami gets one email that hour', async () => {
+test('trigger: many page views in an hour (a crawler) start at most 4 tries; the cap email goes out at most once a day', async () => {
   _resetAutoName();
   let n = 0;
   const mails = [];
   const run = async () => { n++; };
-  const mail = async (subject, text) => { mails.push({ subject, text }); };
+  const mail = async (subject, text, log, kind) => { mails.push({ subject, text, kind }); };
+  const opts = (now) => ({ enabled: true, run, mail, now, mailedRecently: async () => false });
   const t0 = Date.parse('2026-11-30T10:00:00Z');
   assert.equal(PER_HOUR, 4);
-  for (let id = 1; id <= 100; id++) autoNameSoon({ id, code: `LIB${id}` }, { enabled: true, run, mail, now: t0 + id });
+  for (let id = 1; id <= 100; id++) autoNameSoon({ id, code: `LIB${id}` }, opts(t0 + id));
   await _idle();
   await tick();
   assert.equal(n, 4);
-  assert.equal(mails.length, 1, 'one email for the hour, not one per refused try');
+  assert.equal(mails.length, 1, 'one email, not one per refused try');
   assert.match(mails[0].subject, /hourly cap/);
   assert.match(mails[0].text, /LIB5/);
-  // the next hour: tries again, and a new email only if the cap is reached again
-  for (let id = 101; id <= 104; id++) autoNameSoon({ id }, { enabled: true, run, mail, now: t0 + 3600_000 + id });
+  assert.match(mails[0].text, /once a day/);
+  assert.equal(mails[0].kind, 'autoname_cap');
+  // the next hours: 4 tries an hour again; the cap reached again: no new email the same day
+  for (let h = 1; h <= 23; h++) {
+    for (let id = 1; id <= 5; id++) autoNameSoon({ id: h * 1000 + id }, opts(t0 + h * 3600_000 + id));
+  }
   await _idle();
   await tick();
-  assert.equal(n, 8);
+  assert.equal(n, 4 + 23 * 4);
   assert.equal(mails.length, 1);
-  autoNameSoon({ id: 200 }, { enabled: true, run, mail, now: t0 + 3600_000 + 300 });
+  // a day later: one more
+  for (let id = 1; id <= 5; id++) autoNameSoon({ id: 90000 + id }, opts(t0 + 24 * 3600_000 + 10 + id));
+  await _idle();
   await tick();
   assert.equal(mails.length, 2);
+  _resetAutoName();
+});
+
+test('trigger: the cap email is not sent again after a restart when mail_log has one from the last day', async () => {
+  _resetAutoName();
+  const mails = [];
+  const mail = async (subject) => { mails.push(subject); };
+  const t0 = Date.parse('2026-11-30T10:00:00Z');
+  for (let id = 1; id <= 6; id++) autoNameSoon({ id }, { enabled: true, run: async () => {}, mail, now: t0 + id, mailedRecently: async () => true });
+  await _idle();
+  await tick();
+  assert.equal(mails.length, 0);
   _resetAutoName();
 });
 
@@ -211,4 +230,55 @@ test('no bulk: naming starts only from the library page and from scans', () => {
   assert.deepEqual(callers(/autoNameSoon\(/), ['capture.js', 'locations.js', 'scans.js']);
   const loc = readFileSync(join(src, 'locations.js'), 'utf8');
   assert.match(loc, /app\.get\('\/api\/locations\/:code',[\s\S]{0,800}autoNameSoon\(loc/); // the page
+});
+
+test('street names with accents count as English (Latin letters, like places)', () => {
+  for (const name of ['Route de la Forêt', 'Schonisweilerstraße', 'Försterweg', 'Allée des Cerisiers', 'Calle de Alcalá']) {
+    assert.equal(streetFrom({ category: 'highway', namedetails: { name } }).en, name);
+    assert.equal(streetFrom({ address: { road: name } }).en, name);
+  }
+  assert.equal(streetFrom({ category: 'highway', namedetails: { name: 'Улица Ленина' } }).en, null);
+  assert.equal(streetFrom({ category: 'highway', namedetails: { name: 'הרצל' } }).he, 'הרצל');
+  assert.equal(streetFrom({ address: {} }), null);
+});
+
+test('no " St" after a name that already has a street word, leading, inside or as a suffix', () => {
+  const kept = ['Avenue Charles de Gaulle', 'Place des Pasquiers', 'Rue de Rivoli', 'Route de la Forêt', 'Allée des Cerisiers', 'Allee am Park',
+    'Chemin du Lac', 'Boulevard Haussmann', 'Via Roma', 'Calle Mayor', 'Plaza Mayor', 'Washington Square', 'Am Kupfergraben Platz',
+    'Schonisweilerstraße', 'Hauptstrasse', 'Försterweg', 'Sackgasse', 'Marktplatz', 'Lindenallee', 'Kurfürstendamm', 'Damm', 'Ring',
+    'Kalverstraat', 'Kerkweg', 'Beethovenlaan', 'Museumplein', 'Drottninggatan', 'Strøget Vej', 'Østergade', 'Bygdøy allé', 'Karl Johans gate',
+    'Kirkeveien', 'Rua Augusta', 'Avenida da Liberdade', 'Largo do Chiado', 'Piazza Navona', 'Praça do Comércio', 'King George Street', 'Herzl Rd'];
+  for (const s of kept) assert.equal(streetEn(s), s, s);
+  for (const s of ['King George', 'Herzl', 'Dizengoff', 'Broadway']) assert.equal(streetEn(s), `${s} St`, s);
+  assert.equal(hasStreetWord('Placement'), false);
+  assert.equal(hasStreetWord('Viale'), true);
+});
+
+test('template: "Avenue Charles de Gaulle" and "Place des Pasquiers" get no St (libraries 35781, 21785)', () => {
+  const p = [{ en: 'X', he: null, kind: 'school', m: 20 }];
+  assert.equal(templateName(p, { en: 'Avenue Charles de Gaulle' }).en, 'Book box by X, Avenue Charles de Gaulle');
+  assert.equal(templateName([], { en: 'Place des Pasquiers' }).en, 'Book box on Place des Pasquiers');
+});
+
+test('prompt: placeholder examples only, and a rule against names not in the list', () => {
+  const text = prompt(placesFrom(elements, at), street);
+  for (const real of ['גן מאיר, רחוב', 'King George St"', "המלך ג'ורג'\" or", 'Meir Park, King']) assert.ok(!text.includes(real), real);
+  assert.match(text, /ספרייה ליד <מקום>, <רחוב>/);
+  assert.match(text, /Book box by <Place>, <Street>/);
+  assert.match(text, /Never write a name that is not in the list/);
+});
+
+test('checker: a copied placeholder is refused', () => {
+  const names = { he: allowedNames(placesFrom(elements, at), street, 'he'), en: allowedNames(placesFrom(elements, at), street, 'en') };
+  assert.equal(checkName('Book box by <Place>, <Street>', 'en', names.en).ok, false);
+  assert.match(checkName('Book box by <Place>', 'en', names.en).why, /placeholder/);
+  assert.match(checkName('ספרייה ליד <מקום>, <רחוב>', 'he', names.he).why, /placeholder/);
+  assert.match(checkName('Book box by Meir Park <Street>', 'en', names.en).why, /placeholder/);
+  assert.equal(checkName('Book box by Meir Park', 'en', names.en).ok, true);
+});
+
+test('overpass: three servers by default, asked with a named User-Agent', () => {
+  assert.equal(OVERPASS.length, 3);
+  assert.ok(OVERPASS.every((u) => u.startsWith('https://')));
+  assert.match(UA, /^Seferehov\/\d.*\+https:\/\/seferehov\.com/);
 });
