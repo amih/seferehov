@@ -68,6 +68,9 @@ export const config = {
   fastReaderClient: env.FAST_READER_CLIENT || 'seferehov', // its name in the GPU queue
   // Share of the spines it settles that the big model reads anyway (its reading kept), to compare the two.
   fastShadow: Number(env.FAST_READER_SHADOW ?? 0.2),
+  // OCR guard (lab 092): a fast reading settles a spine only when the Hebrew PaddleOCR finds at least this share of it
+  // on the cut-out (fastBook's score; 0.5 = the bar for "confirmed by OCR"); else the big model reads it. 0 = off.
+  fastOcrGuard: Number(env.FAST_READER_OCR_GUARD || 0),
   // Checks public texts for door codes, phone numbers etc. Same model = no GPU swap.
   privacyModel: env.PRIVACY_MODEL || env.VISION_MODEL || 'qwen3-vl:8b-instruct',
   google: {

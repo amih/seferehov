@@ -1097,7 +1097,10 @@ async function readSpinesCut(cutRes, W, H, upright, fast = null) {
     const f = fast?.cut[k];
     const b = await scope(`cut-out ${k + 1}`, async () => {
       await step('cut-out', { from: 'spine cutter', w: s.w, h: s.h, poly: s.poly, conf: s.conf }, { image: img });
-      if (f?.settled && !f.shadow) return fastBook(fast, f);
+      if (f?.settled && !f.shadow) {
+        const fb = await fastBook(fast, f);
+        if (fb) return fb; // null: the OCR guard sent it to the big model
+      }
       // No band splitting for the cutter's cut-outs (24 Nov): a two-spine box sliced along its lines gave
       // slivers; an unconfirmed cut-out is dropped instead.
       const t0 = Date.now(), calls0 = modelCalls;
@@ -1195,6 +1198,14 @@ async function fastBook(fast, f) {
   if (config.spineOcrUrl) {
     const ocr = await suryaRead(jpeg, { url: config.spineOcrUrl, engine: 'paddle-hebrew' }).catch(() => null);
     score = Math.max(0, ...(ocr?.boxes ?? []).filter((b) => b.confidence >= 0.5).map((b) => Math.max(overlap(read.title, b.text), 0.8 * overlap(read.author, b.text))));
+  }
+  // Lab 092: ScoutReader 2 invented titles on cut-outs with no text (a picture, a bare board) and the catalogue
+  // confirmed them; the OCR found nothing there. With the guard on, such a spine is read by the big model instead.
+  if (config.fastOcrGuard > 0 && score < config.fastOcrGuard) {
+    f.settled = false; f.guarded = true;
+    await step('crop-read', { note: `the fast reader's reading "${read.title}" is not found on the cut-out by the OCR (score ${Math.round(score * 100) / 100} < ${config.fastOcrGuard}): the big model reads it`,
+      verdict: 'fast reader blocked (OCR guard)', angle, title: read.title, author: read.author, catalogue: match.title, texts: f.texts, ocr_score: Math.round(score * 100) / 100 }, { crop: jpeg });
+    return null;
   }
   const ocrOk = score >= ORIENT_OK;
   await step('crop-read', { note: `read by the fast reader (lab 065 A5), turned ${angle}°; the catalogue (${match.by === 'nli' ? 'National Library' : 'local copy'}) knows it as "${match.title}": the big model is not asked`,
