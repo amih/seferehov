@@ -11,6 +11,7 @@ import { config } from './config.js';
 import { one, many } from './db.js';
 import { politeFetch } from './polite.js';
 import { checkPrivate } from './privacy.js';
+import { sendMail } from './mail.js';
 
 export const RADIUS_M = 150;
 export const MAX_LEN = 60;
@@ -280,14 +281,21 @@ export function distinctNames({ he, en }, taken) {
 }
 
 // ---- when: only when a library's page is opened or a scan is made at it (never a pass over all
-// the unnamed ones), in the background, one library at a time, each at most once per RETRY_HOURS.
+// the unnamed ones), in the background, one library at a time, each at most once per RETRY_HOURS,
+// at most PER_HOUR tries an hour. Ami gets an email when a library's second try fails and when
+// the hourly cap is reached (once that hour).
 
-export const RETRY_HOURS = 24;
-const PER_HOUR = Number(process.env.AUTONAME_PER_HOUR || 30); // a crawler opening many pages can't start a bulk run
+export const RETRY_HOURS = 2;
+export const PER_HOUR = Number(process.env.AUTONAME_PER_HOUR || 4); // a crawler opening many pages can't start a bulk run
+
+// To the admins (ADMIN_EMAILS), like the long-queue alert (busy.js).
+async function adminMail(subject, text, log) {
+  for (const to of config.adminEmails) await sendMail({ to, subject: `Seferehov: ${subject}`, text }, log ?? console);
+}
 const running = new Set(); // library ids waiting or being named
 const recent = new Map(); // id → when last started here (saves a database write on every page view)
 let chain = Promise.resolve();
-let hour = { start: 0, n: 0 };
+let hour = { start: 0, n: 0, told: false };
 
 // The libraries near one point and their names, reader-given or automatic.
 const NEARBY_NAMES_SQL = `
@@ -298,47 +306,66 @@ const NEARBY_NAMES_SQL = `
 
 // Called from the library page and from a new scan. Returns at once; true if a try was started.
 // `loc` is the library row (or just { id }); a library with a name is never named again.
-export function autoNameSoon(loc, { lang = 'he', log, enabled = config.libraryAutoname, run = autoNameLocation, now = Date.now() } = {}) {
+export function autoNameSoon(loc, { lang = 'he', log, enabled = config.libraryAutoname, run = autoNameLocation, now = Date.now(), mail = adminMail } = {}) {
   if (!enabled || !loc?.id || loc.name || loc.name_auto || running.has(loc.id)) return false;
   if (now - (recent.get(loc.id) ?? -Infinity) < RETRY_HOURS * 3600_000) return false;
-  if (now - hour.start >= 3600_000) hour = { start: now, n: 0 };
-  if (hour.n >= PER_HOUR) return false;
+  if (now - hour.start >= 3600_000) hour = { start: now, n: 0, told: false };
+  if (hour.n >= PER_HOUR) {
+    if (!hour.told) {
+      hour.told = true;
+      Promise.resolve().then(() => mail('automatic library names reached the hourly cap',
+        `${PER_HOUR} libraries were given a try at an automatic name within the hour (AUTONAME_PER_HOUR=${PER_HOUR}).\n` +
+        `More libraries without a name were opened or scanned; they wait for the next hour (a later view or scan).\n` +
+        `First refused: library id ${loc.id}${loc.code ? ` (${config.baseUrl}/l/${loc.code})` : ''}.\n\nThis email is sent at most once an hour.`, log))
+        .catch((err) => log?.warn({ err }, 'auto-name cap email'));
+    }
+    return false;
+  }
   hour.n++;
   recent.set(loc.id, now);
   if (recent.size > 5000) recent.delete(recent.keys().next().value);
   running.add(loc.id);
-  const job = chain.then(() => run(loc.id, { lang: lang === 'en' ? 'en' : 'he', log }))
+  const job = chain.then(() => run(loc.id, { lang: lang === 'en' ? 'en' : 'he', log, mail }))
     .catch((err) => log?.warn({ err, location: loc.id }, 'library auto-name'))
     .finally(() => running.delete(loc.id));
   chain = job;
   return true;
 }
 
-export function _resetAutoName() { running.clear(); recent.clear(); chain = Promise.resolve(); hour = { start: 0, n: 0 }; }
+export function _resetAutoName() { running.clear(); recent.clear(); chain = Promise.resolve(); hour = { start: 0, n: 0, told: false }; }
 export const _idle = () => chain;
 
 // Name one library. Claims it first in the database (the try time), so another server process
 // or an earlier try within RETRY_HOURS leaves it; writes only while it still has no name.
-export async function autoNameLocation(id, { lang = 'he', log, db = { one, many }, suggest = suggestName } = {}) {
+export async function autoNameLocation(id, { lang = 'he', log, db = { one, many }, suggest = suggestName, mail = adminMail } = {}) {
   const loc = await db.one(
     `UPDATE locations SET auto_name_tried_at = now()
       WHERE id = $1 AND (name IS NULL OR name = '') AND NOT name_auto AND status <> 'rejected' AND merged_into IS NULL
         AND (auto_name_tried_at IS NULL OR auto_name_tried_at < now() - make_interval(hours => $2))
-      RETURNING id, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon`, [id, RETRY_HOURS]);
+      RETURNING id, code, coalesce((auto_name->>'tries')::int, 0) + 1 AS tries, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon`, [id, RETRY_HOURS]);
   if (!loc) return null;
-  const r = await suggest(loc.lat, loc.lon);
+  let r;
+  try { r = await suggest(loc.lat, loc.lon); } catch (err) { r = { he: null, en: null, by: null, places: [], street: null, why: [`error: ${err.message}`] }; }
   let d = { he: r.he, en: r.en, mark: 0 };
   if (r.he || r.en) {
     const near = await db.many(NEARBY_NAMES_SQL, [id, loc.lon, loc.lat, NEAR_M]);
     d = distinctNames(r, near.flatMap((n) => [n.name, n.he, n.en]));
   }
   const name = (lang === 'en' ? d.en ?? d.he : d.he ?? d.en) ?? null;
-  const record = { he: d.he, en: d.en, base: { he: r.he, en: r.en }, mark: d.mark, by: r.by, picked: r.picked?.osm ?? null, street: r.street,
+  const record = { tries: loc.tries, he: d.he, en: d.en, base: { he: r.he, en: r.en }, mark: d.mark, by: r.by, picked: r.picked?.osm ?? null, street: r.street,
     places: r.places, why: r.why, ms: r.ms, gpu_ms: r.gpuMs ?? null, at: new Date().toISOString() };
   const row = await db.one(
     `UPDATE locations SET name = CASE WHEN coalesce(name, '') = '' THEN $2 ELSE name END,
             name_auto = (coalesce(name, '') = '' AND $2::text IS NOT NULL), auto_name = $3
       WHERE id = $1 RETURNING name, name_auto`, [id, name, record]);
-  log?.info({ location: id, name: row?.name, auto: row?.name_auto, by: r.by, mark: d.mark, ms: r.ms, why: r.why }, 'library auto-name');
+  log?.info({ location: id, name: row?.name, auto: row?.name_auto, by: r.by, mark: d.mark, tries: loc.tries, ms: r.ms, why: r.why }, 'library auto-name');
+  // The second try failed too: tell Ami (once; later tries every RETRY_HOURS stay quiet).
+  if (!name && loc.tries === 2) {
+    await mail(`no automatic name for library ${loc.code} (second try)`,
+      `Library ${loc.code}: ${config.baseUrl}/l/${loc.code}\n` +
+      `Two tries at an automatic name found none. What failed this time:\n` +
+      `${r.why.length ? r.why.map((w) => `- ${w}`).join('\n') : (r.places?.length || r.street ? '- no name passed the checks' : '- nothing named near it on the map (no places within 150 m, no street)')}\n\n` +
+      `It is tried again on a page view or scan ${RETRY_HOURS} hours or more from now.`, log).catch((err) => log?.warn({ err }, 'auto-name email'));
+  }
   return { ...r, he: d.he, en: d.en, mark: d.mark, name };
 }

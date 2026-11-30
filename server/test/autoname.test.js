@@ -55,7 +55,7 @@ test('autoname: nothing asked outside in tests gives no name', async () => {
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { distinctNames, markName, autoNameSoon, autoNameLocation, _resetAutoName, _idle, RETRY_HOURS } from '../src/autoname.js';
+import { distinctNames, markName, autoNameSoon, autoNameLocation, _resetAutoName, _idle, RETRY_HOURS, PER_HOUR } from '../src/autoname.js';
 
 const atidim = { he: 'ספרייה ליד פארק עתידים', en: 'Book box by Atidim Park' };
 
@@ -108,7 +108,7 @@ test('trigger: two views at once name a library once, in the background, one lib
   assert.equal(most, 1);
 });
 
-test('trigger: a failed try (Overpass down) is not repeated within 24 hours, but is after', async () => {
+test('trigger: a failed try (Overpass down) is repeated after 2 hours at the earliest', async () => {
   _resetAutoName();
   let n = 0;
   const run = async () => { n++; throw new Error('overpass 504'); };
@@ -116,6 +116,7 @@ test('trigger: a failed try (Overpass down) is not repeated within 24 hours, but
   assert.equal(autoNameSoon({ id: 9 }, { enabled: true, run, now: t0 }), true);
   await _idle();
   assert.equal(n, 1);
+  assert.equal(RETRY_HOURS, 2);
   assert.equal(autoNameSoon({ id: 9 }, { enabled: true, run, now: t0 + 3600_000 }), false);
   assert.equal(autoNameSoon({ id: 9 }, { enabled: true, run, now: t0 + (RETRY_HOURS - 1) * 3600_000 }), false);
   assert.equal(autoNameSoon({ id: 9 }, { enabled: true, run, now: t0 + (RETRY_HOURS + 1) * 3600_000 }), true);
@@ -123,15 +124,53 @@ test('trigger: a failed try (Overpass down) is not repeated within 24 hours, but
   assert.equal(n, 2);
 });
 
-test('trigger: many page views in an hour (a crawler) start at most 30 tries', async () => {
+test('trigger: many page views in an hour (a crawler) start at most 4 tries; Ami gets one email that hour', async () => {
   _resetAutoName();
   let n = 0;
+  const mails = [];
   const run = async () => { n++; };
+  const mail = async (subject, text) => { mails.push({ subject, text }); };
   const t0 = Date.parse('2026-11-30T10:00:00Z');
-  for (let id = 1; id <= 100; id++) autoNameSoon({ id }, { enabled: true, run, now: t0 + id });
+  assert.equal(PER_HOUR, 4);
+  for (let id = 1; id <= 100; id++) autoNameSoon({ id, code: `LIB${id}` }, { enabled: true, run, mail, now: t0 + id });
   await _idle();
-  assert.equal(n, 30);
+  await tick();
+  assert.equal(n, 4);
+  assert.equal(mails.length, 1, 'one email for the hour, not one per refused try');
+  assert.match(mails[0].subject, /hourly cap/);
+  assert.match(mails[0].text, /LIB5/);
+  // the next hour: tries again, and a new email only if the cap is reached again
+  for (let id = 101; id <= 104; id++) autoNameSoon({ id }, { enabled: true, run, mail, now: t0 + 3600_000 + id });
+  await _idle();
+  await tick();
+  assert.equal(n, 8);
+  assert.equal(mails.length, 1);
+  autoNameSoon({ id: 200 }, { enabled: true, run, mail, now: t0 + 3600_000 + 300 });
+  await tick();
+  assert.equal(mails.length, 2);
   _resetAutoName();
+});
+
+test('naming: the second failed try emails Ami with the library code, link and what failed; the first and third do not', async () => {
+  const mails = [];
+  const mail = async (subject, text) => { mails.push({ subject, text }); };
+  const suggest = async () => ({ he: null, en: null, by: null, places: [], street: null, why: ['overpass: overpass-api.de 504, maps.mail.ru 504'] });
+  const dbAt = (tries) => ({ one: async (sql) => (/SET auto_name_tried_at/.test(sql) ? { id: 5, code: 'D836UU', tries, lat: 32.1, lon: 34.8 } : { name: null, name_auto: false }), many: async () => [] });
+  await autoNameLocation(5, { db: dbAt(1), suggest, mail });
+  assert.equal(mails.length, 0);
+  await autoNameLocation(5, { db: dbAt(2), suggest, mail });
+  assert.equal(mails.length, 1);
+  assert.match(mails[0].subject, /D836UU/);
+  assert.match(mails[0].text, /\/l\/D836UU/);
+  assert.match(mails[0].text, /overpass-api\.de 504/);
+  await autoNameLocation(5, { db: dbAt(3), suggest, mail });
+  assert.equal(mails.length, 1);
+  // an error inside the try counts as a failed try too
+  await autoNameLocation(5, { db: dbAt(2), suggest: async () => { throw new Error('socket hang up'); }, mail });
+  assert.match(mails[1].text, /socket hang up/);
+  // a named library: no email
+  await autoNameLocation(5, { db: dbAt(2), suggest: async () => ({ ...atidim, by: 'model', places: [], why: [] }), mail });
+  assert.equal(mails.length, 2);
 });
 
 test('naming: claimed in the database first; claimed already (another try, or within 24 h): nothing asked', async () => {

@@ -503,7 +503,7 @@ test('automatic library names: tried when the page is opened, once, never for cr
     for (let i = 0; i < 20 && !(await tried('AUTO01')).t; i++) await sleep(250);
     const first = await tried('AUTO01');
     assert.ok(first.t, 'tried on the page view');
-    assert.equal(first.name, null); // nothing outside: no name, tried again only after 24 hours
+    assert.equal(first.name, null); // nothing outside: no name, tried again only after 2 hours
     await open('AUTO01');
     await sleep(500);
     assert.equal((await tried('AUTO01')).t.getTime(), first.t.getTime());
