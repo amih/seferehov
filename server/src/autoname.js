@@ -205,7 +205,7 @@ async function askModel(text) {
     headers: { 'Content-Type': 'application/json', 'X-GPU-Priority': 'normal', 'X-GPU-Expect': '1m' },
     body: JSON.stringify({
       model: config.vision.model, prompt: text, stream: false, think: false, format: 'json', keep_alive: '5m',
-      options: { temperature: 0, num_predict: 200, num_ctx: 4096 },
+      options: { temperature: 0, num_predict: 200, num_ctx: 8192 },
     }),
     signal: AbortSignal.timeout(config.vision.timeoutMs),
   });

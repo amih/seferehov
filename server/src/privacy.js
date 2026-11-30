@@ -52,7 +52,7 @@ async function llmCheck(text) {
       think: false,
       format: 'json',
       keep_alive: '3m',
-      options: { temperature: 0, num_predict: 200, num_ctx: 2048 },
+      options: { temperature: 0, num_predict: 200, num_ctx: 8192 },
     }),
     signal: AbortSignal.timeout(25_000),
   });
