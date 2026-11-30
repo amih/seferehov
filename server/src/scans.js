@@ -16,6 +16,7 @@ import { titleByAuthor } from './coverfix.js';
 import { enqueueWeb } from './webqueue.js';
 import { cropCover } from './covers.js';
 import { locationByCode, visibleTo, distanceTo, splitAuthors } from './locations.js';
+import { autoNameSoon } from './autoname.js';
 import { initialStatus, awardSighting } from './moderation.js';
 import { parseLatLon, normalizeIsbn, normalizeDanacode, memo } from './util.js';
 import { mergeDuplicates, skipMisreads, autoConfirmKnown, autoApproveSure, closeIfDone } from './approvals.js';
@@ -112,6 +113,7 @@ export default async function scanRoutes(app) {
         distance, fields.lang === 'en' ? 'en' : 'he', bookCode, ...(loc ? [null, null] : Object.values(ownerOf(fields))), replaces],
     );
     wake();
+    autoNameSoon(loc, { lang: fields.lang, log: req.log }); // a library with no name yet gets one (LIBRARY_AUTONAME=1)
     return { scan: { id, status: 'queued' } };
   });
 
@@ -245,6 +247,7 @@ async function receiveShelf(req, reply, loc) {
       ...(loc ? [null, null] : Object.values(ownerOf(fields)))],
   );
   wake();
+  autoNameSoon(loc, { lang, log: req.log }); // a library with no name yet gets one (LIBRARY_AUTONAME=1)
   const { ahead = 0, mins = null } = (await queueWaits()).get(id) ?? {};
   return { scan: { id, status: 'queued', images: media.filter((m) => m.type === 'image').length, video: media.some((m) => m.type === 'video'), ahead, mins } };
 }

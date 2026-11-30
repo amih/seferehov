@@ -59,6 +59,10 @@ async function seed() {
   S.location = (await one(`INSERT INTO locations(code, name, geom, status, created_by)
     VALUES ($1, 'Test library', ST_SetSRID(ST_MakePoint(34.78, 32.08), 4326), 'approved', $2) RETURNING id`, [S.code, S.reader])).id;
   await c.query(`INSERT INTO locations(code, name, geom, status, source) VALUES ('OSM001', 'Open-data library', ST_SetSRID(ST_MakePoint(34.7801, 32.0801), 4326), 'approved', 'osm')`);
+  // Unnamed open-data libraries, for the automatic names (LIBRARY_AUTONAME=1; nothing outside, so no name is found).
+  for (const [code, lon] of [['AUTO01', 34.80], ['AUTO02', 34.801], ['AUTO03', 34.802]]) {
+    await c.query(`INSERT INTO locations(code, geom, status, source) VALUES ($1, ST_SetSRID(ST_MakePoint($2, 32.10), 4326), 'approved', 'osm')`, [code, lon]);
+  }
   S.book = (await one(`INSERT INTO books(title, authors, source, isbn13) VALUES ('אני הורג', ARRAY['ג''ורג''ו פאלטי'], 'test', '9789650000001') RETURNING id`)).id;
   S.book2 = (await one(`INSERT INTO books(title, authors, source) VALUES ('Deep Work', ARRAY['Cal Newport'], 'test') RETURNING id`)).id;
   S.sighting = (await one(`INSERT INTO sightings(book_id, location_id, user_id, kind, status) VALUES ($1, $2, $3, 'seen', 'approved') RETURNING id`, [S.book, S.location, S.reader])).id;
@@ -108,7 +112,7 @@ async function startServer() {
     ...process.env, PORT: String(port), HOST: '127.0.0.1', BASE_URL: base, DATABASE_URL: dbUrl,
     WEB_DIST: join(ROOT, 'web/dist'), OUTLINE_SUGGESTIONS: join(tmp, 'suggestions.json'), UPLOAD_DIR: join(tmp, 'uploads'), TRACE_DIR: join(tmp, 'trace'),
     OLLAMA_URL: dead, OCR_URL: dead, SPINE_OCR_URL: dead, SEARCH_URL: '', SMTP_HOST: '', NOTIFY_ADMIN_MINUTES: '0', TRACE: '0',
-    GOOGLE_CLIENT_ID: '', MATOMO_URL: '', NO_OUTSIDE: '1', SERVE_WEB: '1', ADMIN_EMAILS: 'admin@example.com', NODE_ENV: 'test',
+    GOOGLE_CLIENT_ID: '', MATOMO_URL: '', NO_OUTSIDE: '1', LIBRARY_AUTONAME: '1', SERVE_WEB: '1', ADMIN_EMAILS: 'admin@example.com', NODE_ENV: 'test',
   };
   execFileSync('node', ['src/migrate.js'], { cwd: join(ROOT, 'server'), env, stdio: 'ignore' });
   await seed();
@@ -486,4 +490,25 @@ test('first visit: the browser\'s language, unless the reader chose one', async 
   assert.equal((await open('en-US', { saved: 'he' })).lang, 'he'); // chose Hebrew before: stays
   assert.equal((await open('he-IL', { saved: 'en' })).lang, 'en');
   assert.equal((await open('he-IL', { query: '?lang=en' })).lang, 'en');
+});
+
+test('automatic library names: tried when the page is opened, once, never for crawlers or the others', async () => {
+  const c = new pg.Client(dbUrl);
+  await c.connect();
+  try {
+    const tried = async (code) => (await c.query('SELECT auto_name_tried_at AS t, name FROM locations WHERE code = $1', [code])).rows[0];
+    const open = (code, ua = 'Mozilla/5.0 (Linux; Android 14) Mobile') => fetch(`${base}/api/locations/${code}`, { headers: { 'User-Agent': ua } });
+    await Promise.all([open('AUTO01'), open('AUTO01')]); // two at once
+    await open('AUTO02', 'Mozilla/5.0 (compatible; Googlebot/2.1)');
+    for (let i = 0; i < 20 && !(await tried('AUTO01')).t; i++) await sleep(250);
+    const first = await tried('AUTO01');
+    assert.ok(first.t, 'tried on the page view');
+    assert.equal(first.name, null); // nothing outside: no name, tried again only after 24 hours
+    await open('AUTO01');
+    await sleep(500);
+    assert.equal((await tried('AUTO01')).t.getTime(), first.t.getTime());
+    assert.equal((await tried('AUTO02')).t, null, 'not for a crawler');
+    assert.equal((await tried('AUTO03')).t, null, 'no pass over the other unnamed libraries');
+    assert.equal((await tried(S.code)).t, null, 'a named library is never named');
+  } finally { await c.end(); }
 });

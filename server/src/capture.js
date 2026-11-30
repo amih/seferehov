@@ -23,6 +23,7 @@ import { withTrace } from './trace.js';
 import { guessSituation, SURE } from './situation.js';
 import { autoConfirmKnown, autoApproveSure, closeIfDone } from './approvals.js';
 import { absorbOsmTwin } from './duplicates.js';
+import { autoNameSoon } from './autoname.js';
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -243,6 +244,7 @@ async function sortSession(s) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [id, s.location_id, s.user_id, s.kind, JSON.stringify(media), s.distance_m, s.lang, source, bookCode, s.owner, s.friend_name, s.id, situation]);
     for (const [, i] of files) scanOf.set(i, id);
+    if (s.location_id) autoNameSoon({ id: s.location_id }, { lang: s.lang, log }); // no name yet: one (LIBRARY_AUTONAME=1)
     return id;
   };
   for (const shelf of result.shelves) {
@@ -304,7 +306,7 @@ export async function answerSituation(user, sessionId, answer) {
   } else if (kind === 'new_library') {
     const pos = parseLatLon(answer.lat ?? s.hints?.lat, answer.lon ?? s.hints?.lon);
     if (!pos) return { error: 'location_required', status: 422 };
-    const loc = await createLocation(user, pos, { name: answer.name, lang: s.lang, log });
+    const loc = await createLocation(user, pos, { name: answer.name });
     if (loc.error) return { ...loc, status: 409 };
     place = { location_id: loc.id, owner: null, friend_name: null, distance_m: 0 };
   } else if (kind === 'home' || kind === 'friend') {
@@ -330,5 +332,6 @@ export async function answerSituation(user, sessionId, answer) {
     await closeIfDone(scan.id);
   }
   if (place.location_id) await absorbOsmTwin(place.location_id).catch(() => null);
+  if (place.location_id) autoNameSoon({ id: place.location_id }, { lang: s.lang, log }); // a new or unnamed library gets a name (LIBRARY_AUTONAME=1)
   return { ok: true, kind, code: place.location_id ? (await one('SELECT code FROM locations WHERE id = $1', [place.location_id]))?.code : null };
 }

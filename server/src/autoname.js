@@ -3,11 +3,12 @@
 // the vision model already on the card (text only) picks the place passers-by know best and
 // writes a short name in Hebrew and English. The name is checked: only places from the list,
 // no numbers, at most 60 characters, nothing private (privacy.js). Otherwise a plain
-// template from the nearest place and the street, or no name. Runs after the library is
-// saved, never in the reader's way; the name is marked automatic (locations.name_auto) and
-// anyone can change it like any other name.
+// template from the nearest place and the street, or no name. Only when someone opens the
+// library's page or makes a scan at it (autoNameSoon), in the background, never in the reader's
+// way; a library within NEAR_M with the same name makes this one "ספרייה ב' ליד ..." (distinctNames).
+// The name is marked automatic (locations.name_auto) and anyone can change it like any other name.
 import { config } from './config.js';
-import { one } from './db.js';
+import { one, many } from './db.js';
 import { politeFetch } from './polite.js';
 import { checkPrivate } from './privacy.js';
 
@@ -248,16 +249,96 @@ export async function suggestName(lat, lon, { privacy = checkPrivate } = {}) {
   return r;
 }
 
-// After a library was saved without a name. Writes only while it still has none.
-export async function autoNameLocation(id, { lang = 'he', log } = {}) {
-  const loc = await one('SELECT id, name, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon FROM locations WHERE id = $1', [id]);
-  if (!loc || loc.name) return null;
-  const r = await suggestName(loc.lat, loc.lon);
-  const name = (lang === 'en' ? r.en ?? r.he : r.he ?? r.en) ?? null;
-  const record = { he: r.he, en: r.en, by: r.by, picked: r.picked?.osm ?? null, street: r.street, places: r.places, why: r.why, ms: r.ms, gpu_ms: r.gpuMs ?? null, at: new Date().toISOString() };
-  const row = await one(
-    `UPDATE locations SET name = coalesce(name, $2), name_auto = (name IS NULL AND $2::text IS NOT NULL), auto_name = $3
+// ---- nearby libraries get distinct names
+
+export const NEAR_M = 500;
+const HE_MARKS = ['', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט', 'י'];
+const EN_MARKS = ['', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+const same = (s) => norm(s).toLowerCase().replace(/^ספריה(?=\s)/, 'ספרייה'); // ספריה = ספרייה
+
+// The k-th library with the same name: "ספרייה ב' ליד פארק עתידים", "Book box B by Atidim Park"
+// (k = 0 is the plain name); a name in another form gets "(ב')" / "(B)" at the end.
+export function markName(name, lng, k) {
+  if (!name || !k) return name ?? null;
+  if (lng === 'he') {
+    const m = `${HE_MARKS[k]}'`;
+    return /^ספרי{1,2}ה\s/.test(name) ? name.replace(/^(ספרי{1,2}ה)\s+/, `$1 ${m} `) : `${name} (${m})`;
+  }
+  const m = EN_MARKS[k];
+  return /^book box\s/i.test(name) ? name.replace(/^(book box)\s+/i, `$1 ${m} `) : `${name} (${m})`;
+}
+
+// { he, en, mark } with the first mark under which neither name is already used by a library
+// within NEAR_M (`taken`: their names, reader-given or automatic). Both languages get the same mark.
+export function distinctNames({ he, en }, taken) {
+  const used = new Set(taken.filter(Boolean).map(same));
+  for (let k = 0; k < HE_MARKS.length; k++) {
+    const out = { he: markName(he, 'he', k), en: markName(en, 'en', k) };
+    if (!(out.he && used.has(same(out.he))) && !(out.en && used.has(same(out.en)))) return { ...out, mark: k };
+  }
+  return { he, en, mark: null }; // ten of the same within 500 m: left as is
+}
+
+// ---- when: only when a library's page is opened or a scan is made at it (never a pass over all
+// the unnamed ones), in the background, one library at a time, each at most once per RETRY_HOURS.
+
+export const RETRY_HOURS = 24;
+const PER_HOUR = Number(process.env.AUTONAME_PER_HOUR || 30); // a crawler opening many pages can't start a bulk run
+const running = new Set(); // library ids waiting or being named
+const recent = new Map(); // id → when last started here (saves a database write on every page view)
+let chain = Promise.resolve();
+let hour = { start: 0, n: 0 };
+
+// The libraries near one point and their names, reader-given or automatic.
+const NEARBY_NAMES_SQL = `
+  SELECT name, CASE WHEN name_auto THEN auto_name->>'he' END AS he, CASE WHEN name_auto THEN auto_name->>'en' END AS en
+    FROM locations
+   WHERE id <> $1 AND status <> 'rejected' AND merged_into IS NULL
+     AND ST_DWithin(geom, ST_MakePoint($2, $3)::geography, $4)`;
+
+// Called from the library page and from a new scan. Returns at once; true if a try was started.
+// `loc` is the library row (or just { id }); a library with a name is never named again.
+export function autoNameSoon(loc, { lang = 'he', log, enabled = config.libraryAutoname, run = autoNameLocation, now = Date.now() } = {}) {
+  if (!enabled || !loc?.id || loc.name || loc.name_auto || running.has(loc.id)) return false;
+  if (now - (recent.get(loc.id) ?? -Infinity) < RETRY_HOURS * 3600_000) return false;
+  if (now - hour.start >= 3600_000) hour = { start: now, n: 0 };
+  if (hour.n >= PER_HOUR) return false;
+  hour.n++;
+  recent.set(loc.id, now);
+  if (recent.size > 5000) recent.delete(recent.keys().next().value);
+  running.add(loc.id);
+  const job = chain.then(() => run(loc.id, { lang: lang === 'en' ? 'en' : 'he', log }))
+    .catch((err) => log?.warn({ err, location: loc.id }, 'library auto-name'))
+    .finally(() => running.delete(loc.id));
+  chain = job;
+  return true;
+}
+
+export function _resetAutoName() { running.clear(); recent.clear(); chain = Promise.resolve(); hour = { start: 0, n: 0 }; }
+export const _idle = () => chain;
+
+// Name one library. Claims it first in the database (the try time), so another server process
+// or an earlier try within RETRY_HOURS leaves it; writes only while it still has no name.
+export async function autoNameLocation(id, { lang = 'he', log, db = { one, many }, suggest = suggestName } = {}) {
+  const loc = await db.one(
+    `UPDATE locations SET auto_name_tried_at = now()
+      WHERE id = $1 AND (name IS NULL OR name = '') AND NOT name_auto AND status <> 'rejected' AND merged_into IS NULL
+        AND (auto_name_tried_at IS NULL OR auto_name_tried_at < now() - make_interval(hours => $2))
+      RETURNING id, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon`, [id, RETRY_HOURS]);
+  if (!loc) return null;
+  const r = await suggest(loc.lat, loc.lon);
+  let d = { he: r.he, en: r.en, mark: 0 };
+  if (r.he || r.en) {
+    const near = await db.many(NEARBY_NAMES_SQL, [id, loc.lon, loc.lat, NEAR_M]);
+    d = distinctNames(r, near.flatMap((n) => [n.name, n.he, n.en]));
+  }
+  const name = (lang === 'en' ? d.en ?? d.he : d.he ?? d.en) ?? null;
+  const record = { he: d.he, en: d.en, base: { he: r.he, en: r.en }, mark: d.mark, by: r.by, picked: r.picked?.osm ?? null, street: r.street,
+    places: r.places, why: r.why, ms: r.ms, gpu_ms: r.gpuMs ?? null, at: new Date().toISOString() };
+  const row = await db.one(
+    `UPDATE locations SET name = CASE WHEN coalesce(name, '') = '' THEN $2 ELSE name END,
+            name_auto = (coalesce(name, '') = '' AND $2::text IS NOT NULL), auto_name = $3
       WHERE id = $1 RETURNING name, name_auto`, [id, name, record]);
-  log?.info({ location: id, name: row?.name, auto: row?.name_auto, by: r.by, ms: r.ms, why: r.why }, 'library auto-name');
-  return { ...r, name };
+  log?.info({ location: id, name: row?.name, auto: row?.name_auto, by: r.by, mark: d.mark, ms: r.ms, why: r.why }, 'library auto-name');
+  return { ...r, he: d.he, en: d.en, mark: d.mark, name };
 }

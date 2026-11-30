@@ -13,9 +13,10 @@ import { parseLatLon, shortCode, memo } from './util.js';
 import { checkPrivate } from './privacy.js';
 import { waitingFor } from './finder.js';
 import { helpCount } from './help.js';
-import { autoNameLocation } from './autoname.js';
+import { autoNameSoon } from './autoname.js';
 
 const DUPLICATE_RADIUS_M = 25;
+const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit/i;
 export const SIGHTING_KINDS = ['seen', 'added', 'taken', 'gone'];
 export const CHECK_STATES = ['ok', 'messy', 'damaged', 'empty', 'missing'];
 const MAP_LIMIT = 5000;
@@ -152,6 +153,8 @@ export default async function locationRoutes(app) {
       if (to) return reply.code(404).send({ error: 'merged', code: to.code });
     }
     if (!visibleTo(loc, req.user)) return reply.code(404).send({ error: 'not_found' });
+    // No name yet: one from what is near it on the map, in the background (LIBRARY_AUTONAME=1). Not for crawlers.
+    if (!BOT_UA.test(req.headers['user-agent'] ?? '')) autoNameSoon(loc, { log: req.log });
     const photo = loc.photo_id && await one('SELECT path, thumb_path FROM photos WHERE id = $1', [loc.photo_id]);
     const books = await many(PRESENT_BOOKS_SQL, [loc.id]);
     const taken = await many(TAKEN_BOOKS_SQL, [loc.id]);
@@ -233,7 +236,7 @@ export default async function locationRoutes(app) {
     const restricted = fields.restricted === '1' || fields.restricted === true;
 
     const loc = await insertLocation(req.user, pos, { name, description, status, restricted, photoId: photo?.id ?? null,
-      privacyFlag: privacy.flagged ? { reason: privacy.reason, snippets: privacy.snippets } : null, lang: fields.lang, log: req.log });
+      privacyFlag: privacy.flagged ? { reason: privacy.reason, snippets: privacy.snippets } : null });
     return { location: { code: loc.code, status: loc.status } };
   });
 
@@ -409,17 +412,7 @@ export default async function locationRoutes(app) {
   });
 }
 
-async function insertLocation(user, pos, { name = null, description = null, status, restricted = false, photoId = null, privacyFlag = null, lang = 'he', log = null }) {
-  const row = await insertRow(user, pos, { name, description, status, restricted, photoId, privacyFlag });
-  // No name: one from what is near it on the map, in the background (LIBRARY_AUTONAME=1).
-  if (!name && config.libraryAutoname) {
-    setImmediate(() => autoNameLocation(row.id, { lang: lang === 'en' ? 'en' : 'he', log })
-      .catch((err) => log?.warn({ err, location: row.id }, 'library auto-name')));
-  }
-  return row;
-}
-
-function insertRow(user, pos, { name, description, status, restricted, photoId, privacyFlag }) {
+function insertLocation(user, pos, { name = null, description = null, status, restricted = false, photoId = null, privacyFlag = null }) {
   return tx(async (db) => {
     let row;
     for (let attempt = 0; !row; attempt++) {
@@ -443,7 +436,7 @@ function insertRow(user, pos, { name, description, status, restricted, photoId, 
 
 // A new library from the one camera (the reader answered "a new public library here"): the
 // usual review applies; another library within DUPLICATE_RADIUS_M is { error: 'nearby_exists' }.
-export async function createLocation(user, pos, { name = null, lang = 'he', log = null } = {}) {
+export async function createLocation(user, pos, { name = null } = {}) {
   const dup = await one(
     `SELECT code, name FROM locations WHERE status <> 'rejected' AND ST_DWithin(geom, ST_MakePoint($1, $2)::geography, $3)
       ORDER BY geom <-> ST_MakePoint($1, $2)::geography LIMIT 1`, [pos.lon, pos.lat, DUPLICATE_RADIUS_M]);
@@ -451,7 +444,7 @@ export async function createLocation(user, pos, { name = null, lang = 'he', log 
   name = String(name ?? '').trim().slice(0, 120) || null;
   const privacy = name ? await checkPrivate(name, null) : { flagged: false };
   return insertLocation(user, pos, { name, status: privacy.flagged ? 'pending' : locationStatus(user),
-    privacyFlag: privacy.flagged ? { reason: privacy.reason, snippets: privacy.snippets } : null, lang, log });
+    privacyFlag: privacy.flagged ? { reason: privacy.reason, snippets: privacy.snippets } : null });
 }
 
 export const splitAuthors = (s) => String(s ?? '').split(/[,;&]/).map((a) => a.trim()).filter(Boolean).slice(0, 10);
