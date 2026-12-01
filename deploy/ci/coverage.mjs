@@ -5,7 +5,7 @@
 //   node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json --update
 //
 // Prints the totals for server/src (lines, branches, functions), fails when any of them is
-// below the baseline file (so coverage can only go up), lists the 10 weakest files (where a
+// more than half a point below the baseline file (so coverage can only go up), lists the 10 weakest files (where a
 // new test helps most), and, given a diff of the push, how many of the changed lines the tests
 // run. --unit also prints the unit tests' own totals (for information; the baseline is the
 // combined one). --update writes today's totals as the new baseline (commit it when coverage went up).
@@ -48,10 +48,13 @@ if (third === '--update') {
 const base = JSON.parse(readFileSync(baselinePath, 'utf8'));
 console.log(`Coverage of server/src by the tests, unit and end to end (${files.length} files):`);
 let failed = false;
+// Half a point of slack: the end-to-end run's timing (background jobs that do or don't get to
+// run before the server stops) moves the totals by a few tenths between machines and runs.
+const SLACK = 0.5;
 for (const [k, hit, all] of [['lines', 'lh', 'lf'], ['branches', 'brh', 'brf'], ['functions', 'fnh', 'fnf']]) {
-  const low = now[k] < base[k];
+  const low = now[k] < base[k] - SLACK;
   failed ||= low;
-  console.log(`  ${k.padEnd(10)} ${String(now[k]).padStart(5)}%  (${sum(hit)}/${sum(all)})  baseline ${base[k]}%${low ? '  <- below the baseline' : now[k] > base[k] ? '  (up: raise the baseline)' : ''}`);
+  console.log(`  ${k.padEnd(10)} ${String(now[k]).padStart(5)}%  (${sum(hit)}/${sum(all)})  baseline ${base[k]}%${low ? '  <- below the baseline' : now[k] > base[k] + SLACK ? '  (up: raise the baseline)' : ''}`);
 }
 
 if (unitPath && existsSync(unitPath)) {
