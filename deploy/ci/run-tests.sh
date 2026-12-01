@@ -60,7 +60,7 @@ step() {
     printf '  FAIL  %-14s %4ss\n\n' "$name" $((SECONDS - s))
     echo "---- what failed (from the $name output) ----"
     grep -E "error|Error|not ok|✖|FAIL|fail |leaks found|^\s+(/|console|page error|still loading|at )|below the baseline|expected|actual" "$out" \
-      | grep -vE "^# (fail|pass) 0$" | head -40
+      | grep -vE "^# (fail|pass) 0$|^ok |^# Subtest|^npm error (path|workspace|location|code)" | head -40
     echo "---- last lines ----"
     tail -15 "$out"
     rm -f "$out"

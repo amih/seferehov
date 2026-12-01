@@ -66,7 +66,7 @@ if (third && existsSync(third) && readFileSync(third, 'utf8').trim()) {
     console.log(`Changed lines in server/src run by the unit tests: ${run}/${total} (${pct(run, total)}%)`);
     if (missed.length) console.log(`  not run: ${missed.slice(0, 15).join(' ')}${missed.length > 15 ? ' …' : ''}`);
   } else console.log('Changed lines in server/src: none that count as code.');
-}
+} else if (third && existsSync(third)) console.log('Changed lines in server/src: none in this push.');
 
 if (failed) {
   console.error('error: coverage is below the baseline (deploy/ci/coverage-baseline.json). Add tests, or, if lines were removed on purpose, lower the baseline in the same commit and say why.');

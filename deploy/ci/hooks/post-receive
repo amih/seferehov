@@ -8,7 +8,7 @@
 set -uo pipefail
 zero=0000000000000000000000000000000000000000
 conf="$HOME/.config/seferehov-ci/config"
-[[ -f "$conf" ]] && source "$conf"
+[[ -f "$conf" ]] && { set -a; source "$conf"; set +a; }
 while read -r _old new ref; do
   [[ "$new" == "$zero" || "$ref" != refs/heads/* ]] && continue
   if out="$(git push github "$new:$ref" 2>&1)"; then

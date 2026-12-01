@@ -17,7 +17,7 @@ mkdir -p "$logs"
 touch "$logs/passed"
 zero=0000000000000000000000000000000000000000
 conf="$HOME/.config/seferehov-ci/config"   # optional: MAIL_TO, MAIL_ENV (see install.sh)
-[[ -f "$conf" ]] && source "$conf"
+[[ -f "$conf" ]] && { set -a; source "$conf"; set +a; }
 
 exec 9> "$logs/.lock"
 if ! flock -n 9; then
@@ -63,7 +63,7 @@ while read -r old new ref; do
     echo "REJECTED: $short failed the tests (after $((SECONDS - start))s); nothing was accepted and nothing goes to GitHub."
     echo "Full log on the server: $log"
     if [[ -n "${MAIL_ENV:-}" && -f "${MAIL_ENV}" ]]; then
-      node "$(dirname "$0")/ci-mail.mjs" "Seferehov tests failed: $short ($ref)" "$log" >/dev/null 2>&1 \
+      node "$(dirname "$0")/ci-mail.mjs" "Seferehov tests failed: $short ($ref)" "$log" >> "$log" 2>&1 \
         && echo "(An e-mail with the log was sent.)"
     fi
     exit 1
