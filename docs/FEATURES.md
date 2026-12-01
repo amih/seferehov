@@ -262,6 +262,7 @@ Books read from shelf photos at public street libraries that their photographer 
   - The approval list no longer changes anything when it is read: misreads are set aside and duplicates merged once, when a scan is finished.
   - Screens waiting for the server (the queue while photos are read, the shelf check, a book's details) look again after 8 s, then longer up to a minute, not while the app is out of view; a book's details at most 8 times.
   - The map asks for areas snapped to a grid of half map tiles (small moves ask for nothing new), and the approved libraries in an area are kept a minute for everyone; a reader's own libraries waiting for approval are added on top.
+  - **No bus stops on the map** (1 Dec 2026): their icons and names crowded the map and do not help find a book box. The base map (OpenFreeMap) hides OpenMapTiles places of class `bus`; airports and train stations stay (`web/src/basemap.js`).
   - The connection check and upload retries have a random spread (no phones in step after an outage); a signed-out phone's waiting uploads wait longer each time instead of every minute; the new-version check runs once per version seen.
   - Indexes on the columns hot requests filter on (libraries by who added them, sightings by reader, scans by library, scan items by book / sighting / my book, my books by book).
   - Not changed: the app's offline copy still includes the barcode reader (1 MB), so the camera works at a library with no signal.

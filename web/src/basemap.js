@@ -54,6 +54,8 @@ const nameExpr = (l) => (l === 'he'
   ? ['coalesce', ['get', 'name:he'], ['get', 'name']]
   : ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']]);
 
+const NOT_BUS = ['!', ['in', ['get', 'class'], ['literal', ['bus']]]];
+
 function googleize(style, l) {
   const hide = new Set(['natural_earth', 'building-3d', 'road_area_pattern', 'park_outline']);
   style.layers = style.layers.filter((x) => !hide.has(x.id));
@@ -61,6 +63,9 @@ function googleize(style, l) {
     const id = layer.id;
     const sl = layer['source-layer'];
     const p = (layer.paint ??= {});
+    // No bus stops (icons and names): they crowd the map and don't help find a book box (Ami, 1 Dec 2026).
+    // OpenMapTiles puts them in the poi layer as class "bus"; airports and train stations stay.
+    if (sl === 'poi') layer.filter = layer.filter ? ['all', layer.filter, NOT_BUS] : NOT_BUS;
     if (layer.type === 'background') p['background-color'] = C.land;
     else if (sl === 'water' && layer.type === 'fill') p['fill-color'] = C.water;
     else if (sl === 'waterway' && layer.type === 'line') p['line-color'] = C.water;
