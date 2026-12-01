@@ -1,11 +1,18 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import { fixHebrew, knownWords, LOOKALIKE, unreverse } from './hebfix.js';
-import { readBarcodes } from 'zxing-wasm/reader';
+import { readBarcodes, setZXingModuleOverrides } from 'zxing-wasm/reader';
 import { config } from './config.js';
 import { normalizeIsbn, normalizeDanacode } from './util.js';
 import { here, scope, step } from './trace.js';
 import { sendMail } from './mail.js';
 import { fastFor, logFast, prepareFast } from './fastread.js';
+
+// The barcode reader's WebAssembly from our own node_modules. By default zxing-wasm downloads it
+// from a CDN (fastly.jsdelivr.net) at the first barcode read: an outside request from the server,
+// and with the CDN unreachable no barcode was read (readIsbnBarcodes answered [] quietly).
+setZXingModuleOverrides({ wasmBinary: readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm')) });
 
 // One line per book is far more reliable with small local models than JSON.
 const PROMPT = `Read the book spines and covers in this photo. Write one line per distinct book, in the format:
