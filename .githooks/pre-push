@@ -1,15 +1,36 @@
 #!/usr/bin/env bash
-# Before a push: the full test suite (npm test: lint, unit tests, build, end to end) on each
-# commit being pushed, in a clean copy of it (uncommitted changes don't count). A failure
-# stops the push. Commits that passed are noted in .git/tested-commits, so a second push or
-# deploy/deploy.sh doesn't run them again.
-#   Turn on once per clone: git config core.hooksPath .githooks
-#   Skip in an emergency:   git push --no-verify
+# Before a push. Turn on once per clone: npm run hooks (git config core.hooksPath .githooks)
+#
+#   git push tv master     the normal way: the home server runs every check (deploy/ci/) and only
+#                          a commit that passes goes on to GitHub. Nothing runs here.
+#   git push origin ...    straight to GitHub: refused, with a hint to push to tv instead.
+#                          SEFEREHOV_DIRECT_PUSH=1 git push origin ... allows it (the server
+#                          down, an emergency); then the full test suite (npm test) runs here
+#                          first on each commit, in a clean copy of it.
+#   any other remote       (e.g. the lab) the full test suite runs here first, as before.
+#
+# Commits that passed here are noted in .git/tested-commits, so a second push or
+# deploy/deploy.sh doesn't run them again. git push --no-verify skips this hook entirely.
 set -euo pipefail
+remote="$1"
+url="${2:-}"
 root="$(git rev-parse --show-toplevel)"
 tested="$(git rev-parse --git-common-dir)/tested-commits"
 touch "$tested"
 zero=0000000000000000000000000000000000000000
+
+if [[ "$remote" == tv ]]; then
+  echo "pre-push: the server tests this push (about 4 minutes); its output follows."
+  exit 0
+fi
+if [[ "$url" == *github.com* && "${SEFEREHOV_DIRECT_PUSH:-}" != 1 ]]; then
+  cat >&2 <<'EOF'
+pre-push: push to the home server instead: git push tv master
+  It runs every check and then sends the commit to GitHub itself.
+  Straight to GitHub anyway (server down): SEFEREHOV_DIRECT_PUSH=1 git push origin master
+EOF
+  exit 1
+fi
 
 while read -r _lref lsha _rref _rsha; do
   [[ "$lsha" == "$zero" ]] && continue          # deleting a branch

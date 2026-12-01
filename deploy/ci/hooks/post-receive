@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# After a push the test gate (pre-receive) accepted: send the same branches on to GitHub.
+# The GitHub remote is called "github" in the server's bare repo (deploy/ci/install.sh sets it
+# up, with a deploy key that can write to this one repository only).
+# Deleting a branch here does not delete it on GitHub.
+# If GitHub refuses (e.g. someone pushed there directly and the histories differ), the commit
+# stays on the server, the pusher sees why, and an e-mail goes out if one is set up.
+set -uo pipefail
+zero=0000000000000000000000000000000000000000
+conf="$HOME/.config/seferehov-ci/config"
+[[ -f "$conf" ]] && source "$conf"
+while read -r _old new ref; do
+  [[ "$new" == "$zero" || "$ref" != refs/heads/* ]] && continue
+  if out="$(git push github "$new:$ref" 2>&1)"; then
+    echo "Sent to GitHub: ${new:0:7} -> ${ref#refs/heads/}"
+  else
+    echo "$out"
+    echo "WARNING: GitHub did not take ${new:0:7} (${ref#refs/heads/}). It passed and is on the server; push it there by hand." >&2
+    if [[ -n "${MAIL_ENV:-}" && -f "${MAIL_ENV}" ]]; then
+      printf '%s\n' "$out" > "/tmp/seferehov-ci-github-$$.log"
+      node "$(dirname "$0")/ci-mail.mjs" "Seferehov: GitHub refused ${new:0:7} (${ref#refs/heads/})" "/tmp/seferehov-ci-github-$$.log" >/dev/null 2>&1
+      rm -f "/tmp/seferehov-ci-github-$$.log"
+    fi
+  fi
+done

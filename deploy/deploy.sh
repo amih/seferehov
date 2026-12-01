@@ -13,8 +13,15 @@ fi
 
 # Lint, unit tests, the build and the end-to-end run (test/e2e.test.js); a failure stops
 # the deploy. SKIP_TESTS=1 deploy/deploy.sh only builds (an emergency fix).
-# A commit that already passed before its push (.githooks/pre-push) is only built.
-if [[ "${SKIP_TESTS:-}" == 1 ]] || grep -qx "$(git rev-parse HEAD)" "$(git rev-parse --git-common-dir)/tested-commits" 2>/dev/null; then
+# A commit that already passed is only built: it is the tip of a branch on the test server
+# (remote "tv": its branches only take commits that passed, deploy/ci/), or it passed the
+# local run before a direct push (.git/tested-commits, .githooks/pre-push).
+head="$(git rev-parse HEAD)"
+passed() {
+  grep -qx "$head" "$(git rev-parse --git-common-dir)/tested-commits" 2>/dev/null && return 0
+  git remote get-url tv >/dev/null 2>&1 && git ls-remote --heads tv 2>/dev/null | grep -q "^$head"
+}
+if [[ "${SKIP_TESTS:-}" == 1 ]] || passed; then
   npm run build
 else
   npm test
