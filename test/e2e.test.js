@@ -629,7 +629,7 @@ test('review queue: a book report read from a shelf photo shows its spine, the s
       await page.goto(`${base}/review`);
       const li = page.locator(`li[data-type="sighting"][data-id="${s}"]`);
       await li.waitFor({ timeout: 10_000 });
-      assert.equal(await li.locator('.ev-crop img').count(), 1);
+      assert.equal(await li.locator('.spine-wide img').count(), 1);
       assert.match(await li.innerText(), lang === 'he' ? /צולם 2 שעות לפני ההעלאה/ : /photo taken 2 h before upload/);
       await li.locator('[data-shelf]').click();
       assert.equal(await li.locator('.ev-shelf polygon').count(), 1);

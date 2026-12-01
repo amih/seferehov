@@ -14,7 +14,6 @@ function evidence(s) {
   const e = s.evidence;
   if (!e) return '';
   const pics = [
-    e.crop && `<figure class="ev-crop"><a href="${esc(e.crop)}" target="_blank"><img src="${esc(e.crop)}" alt="" loading="lazy"></a><figcaption>${t('review.spine')}</figcaption></figure>`,
     e.cover && `<figure><a href="${esc(e.cover)}" target="_blank"><img src="${esc(e.cover)}" alt="" loading="lazy"></a><figcaption>${t('review.cover')}</figcaption></figure>`,
     e.back && `<figure><a href="${esc(e.back)}" target="_blank"><img src="${esc(e.back)}" alt="" loading="lazy"></a><figcaption>${t('review.back')}</figcaption></figure>`,
   ].filter(Boolean).join('');
@@ -73,6 +72,7 @@ export default async function reviewView(root) {
     <h2>${t('review.reports')} <span class="count">${sightings.length}</span></h2>
     <ul class="review">${sightings.map((s) => `
       <li data-type="sighting" data-id="${s.id}">
+        ${s.evidence?.crop ? `<a class="spine-wide" href="${esc(s.evidence.crop)}" target="_blank" aria-label="${t('review.spine')}"><img src="${esc(s.evidence.crop)}" alt="" loading="lazy"></a>` : ''}
         ${s.thumb || s.cover_url ? `<img src="${esc(s.thumb || s.cover_url)}" alt="">` : '<span class="noimg"></span>'}
         <div><strong dir="auto">${esc(s.title)}</strong> — ${t(`review.kind.${s.kind}`)}<br>
           <span class="muted">${t('review.at')} <a href="/l/${s.code}">${esc(s.location_name || s.code)}</a> · ${who(s)} · ${timeAgo(s.created_at)}

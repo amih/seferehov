@@ -213,7 +213,14 @@ input:not([type=checkbox]), textarea { width: 100%; font: inherit; padding: 11px
 .review .ev-pics { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 4px 0; }
 .review .ev-pics figure { margin: 0; }
 .review .ev-pics img { width: auto; height: auto; max-width: min(100%, 260px); max-height: 200px; object-fit: contain; border-radius: 4px; border: 1px solid var(--line); background: var(--line); display: block; }
-.review .ev-crop img { max-width: min(100%, 520px); max-height: 260px; }
+/* The spine cut-out on its own row, as wide as the screen on a phone, so its title reads without zooming
+   (Ami, 1 Dec 2026: at 520 px wide a 12:1 strip was 44 px tall). On a wide screen: the row's width. */
+.review li > .spine-wide { grid-column: 1 / -1; display: block; line-height: 0; }
+.review li > .spine-wide img { width: 100%; height: auto; max-height: none; object-fit: contain; border-radius: 4px; background: var(--line); }
+@media (max-width: 700px) {
+  .review li > .spine-wide { width: 100vw; margin-inline: calc(50% - 50vw); }
+  .review li > .spine-wide img { border-radius: 0; }
+}
 .review .ev-pics figcaption { font-size: 0.8em; color: var(--muted); }
 .review .ev-shelf { position: relative; line-height: 0; max-width: 640px; margin-top: 6px; }
 .review .ev-shelf img { width: 100%; height: auto; max-height: none; object-fit: fill; border-radius: 6px; }
