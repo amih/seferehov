@@ -45,6 +45,22 @@ def model_dir():
 ocr = HebrewOCR.word(model_dir(), providers=["CPUExecutionProvider"])
 lock = threading.Lock()
 
+# OCR_NRTR_EMPTY_GUARD=1 (lab 096, off by default): the cascade sends a word box to its second reader (NRTR) when the
+# fast first reader (CTC) is unsure; on a box where CTC read nothing at all, NRTR tends to write memorised phrases
+# ("Children's Nationwide", "Summit Jerusalem", runs of numbers: 16 of 198 test spines, lab 095). Such words are
+# dropped; NRTR words on boxes where CTC read something are kept.
+if os.environ.get("OCR_NRTR_EMPTY_GUARD") == "1":
+    from paddleocr_hebrew.heb_postprocess import post_process
+
+    _nrtr_read = ocr.rec._nrtr_read
+
+    def _guarded_nrtr_read(crop, tensor, ctc_text, level=0):
+        if level == 0 and not post_process(ctc_text).strip():
+            return ""
+        return _nrtr_read(crop, tensor, ctc_text, level)
+
+    ocr.rec._nrtr_read = _guarded_nrtr_read
+
 
 def read(image):
     bgr = np.ascontiguousarray(np.array(image)[:, :, ::-1])
