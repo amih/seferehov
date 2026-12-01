@@ -52,3 +52,12 @@ test('auto trust: only new readers; never user 1; never a demotion', () => {
   assert.equal(autoTrustCheck({ ...reader, id: 1 }, now).ok, false);
   assert.equal(autoTrustCheck(null, now).ok, false);
 });
+
+import { parseLatLon } from '../src/util.js';
+test('no position is not 0,0 (an empty field from the phone became 0,0, 5,100 km away; 1 Dec 2026)', () => {
+  assert.equal(parseLatLon('', ''), null);
+  assert.equal(parseLatLon(0, 0), null);
+  assert.equal(parseLatLon(undefined, undefined), null);
+  assert.deepEqual(parseLatLon('32.06', '34.85'), { lat: 32.06, lon: 34.85 });
+  assert.deepEqual(parseLatLon(0, 34.85), { lat: 0, lon: 34.85 });
+});

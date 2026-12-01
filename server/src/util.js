@@ -60,6 +60,9 @@ const isbn13Valid = (s) => (s.startsWith('978') || s.startsWith('979')) && isbn1
 export function parseLatLon(lat, lon) {
   const la = Number(lat), lo = Number(lon);
   if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+  // 0,0 ("null island", in the sea off Africa) is a phone with no position, not a place: Tami's
+  // gallery upload on 1 Dec 2026 sent 0,0 and was put 5,100 km from her library.
+  if (la === 0 && lo === 0) return null;
   return { lat: la, lon: lo };
 }
 

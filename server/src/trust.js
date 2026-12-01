@@ -7,13 +7,13 @@
 // lowered automatically: only the suspect checks (suspect.js) still block a reader.
 //
 // The numbers, against the readers' history on 1 Dec 2026 (9 readers, 3 with content):
-//   - 20 approved books or book reports, not the 5 contributions of before: reader #2 had 2
-//     approved reports and 25 waiting; reader #8 had 20 home books, 15 of them approved by the
-//     app on its own. Approvals by the app alone (scan_items.auto) are not counted, since no person
-//     looked at them ("approved by them or by an admin"): #8 has 5 so far.
-//   - Rejections: "none" would have kept reader #2 out for good, for one report Ami rejected on 20 Oct
-//     (1 of her 3 reviewed). One in 20 approved is allowed; content an admin removed (remove and
-//     block, all book fixes undone, a review hidden) is not.
+//   - 20 approved books or book reports, not the 5 contributions of before. Books the app approved
+//     on its own count fully (Ami, 1 Dec 2026): the reader still photographed them, and they were
+//     good enough to pass the app's own bar.
+//   - Rejected books and reports do NOT count against a reader (Ami, 1 Dec 2026): a rejected book
+//     is almost always the app's mistake (a bad cut or a bad reading), not the reader's. Rejected
+//     libraries and library changes still count, one in 20 approved allowed; content an admin
+//     removed (remove and block, all book fixes undone, a review hidden) still disqualifies.
 //   - Suspicion: at most 10 points (one 'round coordinates' signal, which a real GPS sometimes
 //     gives); the automatic block is at 60. Never blocked, ever (a lifted block counts too).
 import { config } from './config.js';
@@ -57,20 +57,17 @@ export function autoTrustCheck(s, now = Date.now()) {
   if (s.blocked) why.push('blocked');
   if (s.suspicion > AUTO_TRUST.maxSuspicion) why.push(`suspicion ${s.suspicion}`);
   if (s.removed) why.push('content removed by an admin');
-  if (s.rejected > Math.floor(s.approved / AUTO_TRUST.rejectedPer)) why.push(`${s.rejected} rejected`);
+  if (s.rejected > Math.floor(s.approved / AUTO_TRUST.rejectedPer)) why.push(`${s.rejected} libraries or library changes rejected`);
   return { ok: !why.length, why };
 }
 
-// approved: book reports (sightings) approved, and home books, except those only the app
-// approved. rejected: reports, libraries and library changes rejected on review.
+// approved: book reports (sightings) approved and home books, by the reader, an admin or the app.
+// rejected: libraries and library changes rejected on review (not books: see above).
 const STATS_SQL = `
   SELECT u.id, u.trust_level, u.created_at, u.suspicion, u.screen_name, u.email,
-    (SELECT count(*) FROM sightings s WHERE s.user_id = u.id AND s.status = 'approved'
-        AND NOT EXISTS (SELECT 1 FROM scan_items i WHERE i.sighting_id = s.id AND i.auto))::int AS reports,
-    (SELECT count(*) FROM my_books m WHERE m.user_id = u.id
-        AND NOT EXISTS (SELECT 1 FROM scan_items i WHERE i.my_book_id = m.id AND i.auto))::int AS home_books,
-    ((SELECT count(*) FROM sightings WHERE user_id = u.id AND status = 'rejected')
-      + (SELECT count(*) FROM locations WHERE created_by = u.id AND status = 'rejected')
+    (SELECT count(*) FROM sightings s WHERE s.user_id = u.id AND s.status = 'approved')::int AS reports,
+    (SELECT count(*) FROM my_books m WHERE m.user_id = u.id)::int AS home_books,
+    ((SELECT count(*) FROM locations WHERE created_by = u.id AND status = 'rejected')
       + (SELECT count(*) FROM location_edits WHERE user_id = u.id AND status = 'rejected'))::int AS rejected,
     (EXISTS (SELECT 1 FROM audit_log a WHERE a.ref_type = 'user' AND a.ref_id = u.id AND a.action IN ('remove_user_content', 'revert_fixes'))
       OR EXISTS (SELECT 1 FROM book_reviews r WHERE r.user_id = u.id AND r.hidden)) AS removed,
