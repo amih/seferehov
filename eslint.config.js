@@ -5,7 +5,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['**/node_modules/**', '**/dist/**', 'server/scan-keep/**', 'server/scan-trace/**', 'uploads/**', 'ocr/**'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', 'server/scan-keep/**', 'server/scan-trace/**', 'uploads/**', 'ocr/**', 'coverage/**'] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node } },

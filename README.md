@@ -61,6 +61,35 @@ One home server runs everything: nginx, the API (systemd `seferehov`, port 3870)
 - **fail2ban** (optional): `deploy/fail2ban/seferehov.conf` → `/etc/fail2ban/filter.d/`, `deploy/fail2ban/seferehov.local` → `/etc/fail2ban/jail.d/`: IPs the app blocks for write abuse are closed at the firewall for an hour.
 - **Server `.env`**: `BASE_URL=https://seferehov.com`, SMTP (`noreply@seferehov.com`), Google sign-in, `ADMIN_EMAILS`. Google sign-in needs `BASE_URL/api/auth/google/callback` listed as a redirect URI in the Google Cloud console.
 
+## Testing and pushing
+
+Push to the home server, not to GitHub: `git push tv master`. The server's git repo
+(`deploy/ci/`) runs every check on the pushed commit before it accepts the push, and its output
+streams back to your terminal:
+
+1. secrets scan (gitleaks, only the commits this push adds), 2. `npm ci` (cached; only when
+`package-lock.json` changes), 3. lint, 4. unit tests with coverage (c8), 5. every migration on an
+empty Postgres+PostGIS (a throwaway Docker container), and a second run that must apply none,
+6. the build, 7. the end-to-end run, 8. the coverage report: totals against
+`deploy/ci/coverage-baseline.json` (may only go up), the 10 weakest files, and how many of the
+changed lines the tests run.
+
+A failure rejects the push (nothing changes on the server or on GitHub) and prints what failed;
+an e-mail goes out too if `~/.config/seferehov-ci/config` on the server names an SMTP settings file.
+When everything passes (about 3 minutes), the server pushes the commit to GitHub itself.
+Full logs: `~/ci-logs/<sha>.log` on the server (the last 50).
+
+- **Set up**: `deploy/ci/install.sh` (from the laptop; steps by hand are listed at its top), then
+  `git remote add tv user@host:git/seferehov.git` and `npm run hooks`.
+- **The laptop hook** (`.githooks/pre-push`): a push to `tv` runs nothing locally; a push straight
+  to GitHub is refused with a hint (`SEFEREHOV_DIRECT_PUSH=1 git push origin master` allows it,
+  after the full `npm test` runs locally).
+- **Deploy** (`deploy/deploy.sh`) only builds a commit that is the tip of a branch on `tv` (it
+  passed) or that passed locally (`.git/tested-commits`); otherwise it runs `npm test` first.
+- **Coverage locally**: `npm run test:coverage`. When coverage went up, raise the baseline:
+  `node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json --update`.
+- GitHub Actions (`.github/workflows/test.yml`) still runs the same tests on GitHub after each push.
+
 ## How updates reach installed apps
 
 No version numbers to bump. Each build:
