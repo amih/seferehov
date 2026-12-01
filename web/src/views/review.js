@@ -2,7 +2,7 @@ import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
 import { esc, timeAgo, toast, awayText, photoPlaceText } from '../ui.js';
 import { t } from '../i18n.js';
-import { todoTabs } from '../todo.js';
+import { todoTabs, queueCountStale } from '../todo.js';
 
 const flag = (f) => (f ? `<p class="note">⚠️ ${t('mod.private')}: ${(f.snippets ?? []).map((x) => `<mark>${esc(x)}</mark>`).join(' ')} <span class="muted small">${esc(f.reason ?? '')}</span></p>` : '');
 const yesNo = (v) => t(v ? 'review.yes' : 'review.no');
@@ -94,6 +94,7 @@ export default async function reviewView(root) {
     const li = b.closest('li');
     try {
       await api(`/api/review/${li.dataset.type}/${li.dataset.id}`, { method: 'POST', json: { decision: b.dataset.d } });
+      queueCountStale(); todoTabs('review'); // the tabs' counts, asked for again
       li.remove();
     } catch (err) { toast(err.message); }
   };

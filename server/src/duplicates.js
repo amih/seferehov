@@ -5,6 +5,7 @@
 // of OpenStreetMap libraries are left to OpenStreetMap).
 import { one, many, q, tx } from './db.js';
 import { requireUser } from './auth.js';
+import { forgetSharedCounts } from './approvals.js';
 
 // same = same title and author; swapped = title and author in each other's fields;
 // similar = close spelling of both.
@@ -128,6 +129,8 @@ export async function absorbOsmTwin(locationId) {
 
 export default async function duplicateRoutes(app) {
   const trusted = { preHandler: requireUser(2) };
+  // Every decision here changes the to-do counts: clear the shared copy (approvals.js).
+  app.addHook('onResponse', async (req) => { if (req.method === 'POST') forgetSharedCounts(); });
 
   // The candidates come from the daily job (jobs.js); pairs since decided are left out.
   app.get('/api/duplicates', trusted, async (req) => {

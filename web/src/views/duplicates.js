@@ -2,7 +2,7 @@ import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
 import { esc, toast, confirmDialog } from '../ui.js';
 import { t } from '../i18n.js';
-import { todoTabs } from '../todo.js';
+import { todoTabs, queueCountStale } from '../todo.js';
 
 // Books that look like the same book entered twice: keep the better record (the
 // other's sightings, pictures and codes move to it), fix title and author entered
@@ -58,6 +58,7 @@ export default async function duplicatesView(root) {
     else if (sw) { url = `/api/books/${sw.dataset.swap}/swap`; body = {}; } else return;
     try {
       await api(url, { method: 'POST', json: body });
+      queueCountStale(); // the tabs' counts are asked for again (they were kept 2 minutes, even across a refresh)
       toast(t(k ? 'dup.merged' : sw ? 'dup.swapped' : 'dup.marked'));
       load();
     } catch (err) { toast(err.message); }

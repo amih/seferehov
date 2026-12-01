@@ -2,7 +2,7 @@ import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
 import { esc, toast, confirmDialog, timeAgo } from '../ui.js';
 import { t } from '../i18n.js';
-import { todoTabs } from '../todo.js';
+import { todoTabs, queueCountStale } from '../todo.js';
 
 // Two libraries at the same spot, at least one added by a reader: keep one (the other's
 // reports, photos and alerts move to it, and its old link leads there), or mark them as
@@ -51,6 +51,7 @@ export default async function duplicateLibrariesView(root) {
     else return;
     try {
       await api('/api/duplicate-locations', { method: 'POST', json: body });
+      queueCountStale();
       toast(t(k ? 'duploc.merged' : 'duploc.marked'));
       load();
     } catch (err) { toast(err.message); }

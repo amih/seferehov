@@ -1,12 +1,15 @@
 import { POINTS } from './config.js';
 import { many, tx } from './db.js';
 import { requireUser } from './auth.js';
+import { forgetSharedCounts } from './approvals.js';
 import { award, pointsForSighting, audit } from './moderation.js';
 import { autoTrustSoon } from './trust.js';
 import { applyEdit } from './edits.js';
 import { scanPhotos } from './photoplace.js';
 
 export default async function reviewRoutes(app) {
+  // Every decision here changes the to-do counts: clear the shared copy (approvals.js).
+  app.addHook('onResponse', async (req) => { if (req.method === 'POST') forgetSharedCounts(); });
   const reviewer = { preHandler: requireUser(2) };
 
   app.get('/api/review', reviewer, async (req) => {

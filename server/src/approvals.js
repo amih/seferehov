@@ -358,6 +358,9 @@ export async function mergeDuplicates(userId) {
 // The same numbers for every trusted reader: read from the daily job's results (jobs.js)
 // and kept here a minute, one query in flight at a time.
 let shared = null;
+// A decision that changes these (a merge, "not the same", a review) clears them at once, so
+// the counts don't show a list that is already empty for up to a minute (Ami, 1 Dec 2026).
+export const forgetSharedCounts = () => { shared = null; };
 function sharedCounts() {
   if (shared && shared.at > Date.now() - 60_000) return shared.p;
   const p = one(
