@@ -1,7 +1,7 @@
 {
   "name": "seferehov",
   "private": true,
-  "description": "ספרחוב (Seferehov) — crowd-sourced map of free street libraries.",
+  "description": "ספרחוב · Seferehov: a crowd-sourced map of free street libraries and home bookshelves, and the books on them (PWA).",
   "workspaces": [
     "server",
     "web"
