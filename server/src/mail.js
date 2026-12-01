@@ -37,6 +37,6 @@ export async function sendMail({ to, subject, text, replyTo, kind = 'other', use
 }
 
 // To every admin (ADMIN_EMAILS).
-export async function mailAdmins({ subject, text, kind }, log) {
-  for (const to of config.adminEmails) await sendMail({ to, subject, text, kind }, log);
+export async function mailAdmins({ subject, text, kind, userId = null }, log) {
+  for (const to of config.adminEmails) await sendMail({ to, subject, text, kind, userId }, log);
 }

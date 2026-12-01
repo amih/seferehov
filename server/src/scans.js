@@ -179,8 +179,7 @@ export default async function scanRoutes(app) {
     const rows = await many('SELECT * FROM scan_items WHERE scan_id = $1', [scan.id]);
     const byId = new Map(rows.map((r) => [r.id, r]));
     const loc = await one('SELECT id, status FROM locations WHERE id = $1', [scan.location_id]);
-    const far = scan.distance_m == null || scan.distance_m > config.maxReportDistanceM;
-    const status = loc.status === 'approved' ? initialStatus(req.user, { far }) : 'pending';
+    const status = loc.status === 'approved' ? initialStatus(req.user, { distance_m: scan.distance_m, place_how: scan.place_how }) : 'pending';
 
     // For the statistics: was each reading/match right? (unticked = dropped)
     const outcome = new Map(rows.map((r) => [r.id, 'dropped']));

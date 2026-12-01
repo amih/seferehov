@@ -4,6 +4,7 @@
 import { many, q, tx } from './db.js';
 import { PAIRS_SQL, LOCATION_PAIRS_SQL } from './duplicates.js';
 import { PRESENT_BOOKS_SQL } from './locations.js';
+import { autoTrustAll } from './trust.js';
 
 const JOB_HOURS = 24;
 
@@ -45,7 +46,8 @@ export function runJobs(log) {
     const t = Date.now();
     const dupes = await refreshDupes().catch((err) => log.error({ err }, 'job: duplicates'));
     const libs = await refreshLibraryNeeds().catch((err) => log.error({ err }, 'job: library needs'));
-    log.info({ ms: Date.now() - t, dupes, libs }, 'daily jobs done');
+    const trusted = await autoTrustAll(log).catch((err) => log.error({ err }, 'job: auto trust'));
+    log.info({ ms: Date.now() - t, dupes, libs, trusted }, 'daily jobs done');
   })().finally(() => { running = null; });
   return running;
 }

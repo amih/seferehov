@@ -1,9 +1,13 @@
 import { config, POINTS, KARMA_DAY_CAP, ADMIN_POINTS_DIVISOR } from './config.js';
 import { q } from './db.js';
+import { isFar } from './photoplace.js';
 
 // Content from trusted users is published straight away unless something
-// looks off (e.g. the reporter was far from the library).
-export function initialStatus(user, { far = false } = {}) {
+// looks off (e.g. the reporter was far from the library). `far` given, or worked out from
+// { distance_m, place_how } (photoplace.js: the photos' own GPS when they have it; gallery
+// photos without GPS are 'unknown', not far).
+export function initialStatus(user, place = {}) {
+  const far = place.far ?? ('distance_m' in place || 'place_how' in place ? isFar(place) : false);
   return user.trust_level >= 1 && !far ? 'approved' : 'pending';
 }
 
@@ -50,18 +54,7 @@ export async function awardSighting(db, { userId, locationId, bookId, kind, sigh
   if (!had) await award(db, { userId, points: POINTS.shelf, reason: 'shelf', refType: 'location', refId: locationId });
 }
 
-// After N approved contributions a new user becomes trusted.
-export async function maybePromote(db, userId) {
-  if (!userId) return;
-  await db.query(
-    `UPDATE users SET trust_level = 1
-      WHERE id = $1 AND trust_level = 0
-        AND (SELECT count(*) FROM locations WHERE created_by = $1 AND status = 'approved')
-          + (SELECT count(*) FROM sightings WHERE user_id = $1 AND status = 'approved')
-          + (SELECT count(*) FROM book_fixes WHERE user_id = $1 AND status IN ('live', 'superseded')) >= $2`,
-    [userId, config.trustThreshold],
-  );
-}
+// Automatic trust (a new reader becomes trusted): server/src/autotrust.js.
 
 export async function audit(userId, action, refType, refId, detail = null) {
   await q('INSERT INTO audit_log(user_id, action, ref_type, ref_id, detail) VALUES ($1,$2,$3,$4,$5)',

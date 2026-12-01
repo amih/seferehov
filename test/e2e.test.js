@@ -565,3 +565,100 @@ test('limits and suspects: a scraper IP is refused; impossible travel blocks a n
     assert.ok(mails.mails.some((m) => m.kind === 'suspect_blocked'));
   } finally { await c.end(); }
 });
+
+test('trust: the admin sets a reader\'s level (never admin, never user 1); a new reader is trusted automatically', async () => {
+  const c = new pg.Client(dbUrl);
+  await c.connect();
+  try {
+    const admin = { Cookie: `seferehov_session=${S.adminToken}`, 'Content-Type': 'application/json' };
+    const u = Number((await c.query(`INSERT INTO users(email, screen_name, signup_method, created_at) VALUES ('trust@example.com', 'Trusty', 'email', now() - interval '8 days') RETURNING id`)).rows[0].id);
+    const set = (id, level, headers = admin) => fetch(`${base}/api/admin/readers/${id}/trust`, { method: 'POST', headers, body: JSON.stringify({ level }) });
+    assert.equal((await set(u, 2)).status, 200);
+    assert.equal((await c.query('SELECT trust_level FROM users WHERE id = $1', [u])).rows[0].trust_level, 2);
+    const a = (await c.query(`SELECT user_id, detail FROM audit_log WHERE action = 'set_trust' AND ref_id = $1 ORDER BY id DESC LIMIT 1`, [u])).rows[0];
+    assert.deepEqual([Number(a.user_id), a.detail], [Number(S.admin), { from: 0, to: 2 }]);
+    assert.equal((await set(u, 3)).status, 400, 'admin only from ADMIN_EMAILS');
+    assert.equal((await set(S.admin, 1)).status, 400, 'never user 1');
+    assert.equal((await set(u, 1, { Cookie: `seferehov_session=${S.readerToken}`, 'Content-Type': 'application/json' })).status, 403, 'admins only');
+    assert.equal((await set(u, 0)).status, 200);
+    const list = await (await fetch(`${base}/api/admin/readers`, { headers: admin })).json();
+    assert.equal(list.readers.find((r) => r.id === u).trust_change.action, 'set_trust');
+
+    // 19 home books approved by the reader and one book report waiting: the admin approves it, the 20th.
+    for (let i = 0; i < 19; i++) await c.query('INSERT INTO my_books(user_id, book_id) VALUES ($1, $2)', [u, S.book3]);
+    const pending = (await c.query(`INSERT INTO sightings(book_id, location_id, user_id, kind, status) VALUES ($1, $2, $3, 'seen', 'pending') RETURNING id`, [S.book, S.location, u])).rows[0].id;
+    const left = await (await fetch(`${base}/api/admin/readers/${u}/auto-trust`, { headers: admin })).json();
+    assert.equal(left.ok, false);
+    assert.match(left.why.join(), /19 of 20/);
+    assert.equal((await fetch(`${base}/api/review/sighting/${pending}`, { method: 'POST', headers: admin, body: '{"decision":"approved"}' })).status, 200);
+    for (let i = 0; i < 50 && (await c.query('SELECT trust_level FROM users WHERE id = $1', [u])).rows[0].trust_level === 0; i++) await sleep(100);
+    assert.equal((await c.query('SELECT trust_level FROM users WHERE id = $1', [u])).rows[0].trust_level, 1, 'trusted automatically');
+    assert.ok((await c.query(`SELECT 1 FROM audit_log WHERE action = 'auto_trust' AND ref_id = $1`, [u])).rowCount);
+    for (let i = 0; i < 20 && !(await c.query(`SELECT 1 FROM mail_log WHERE kind = 'auto_trust' AND user_id = $1`, [u])).rowCount; i++) await sleep(100);
+    assert.equal((await c.query(`SELECT count(*)::int AS n FROM mail_log WHERE kind = 'auto_trust' AND user_id = $1`, [u])).rows[0].n, 1, 'one e-mail to the admin');
+  } finally { await c.end(); }
+});
+
+test('review queue: a book report read from a shelf photo shows its spine, the shelf photo with the outline, and when it was taken', async () => {
+  const c = new pg.Client(dbUrl);
+  await c.connect();
+  try {
+    const sid = randomUUID();
+    await c.query(`INSERT INTO capture_sessions(id, user_id, location_id, status) VALUES ($1, $2, $3, 'done')`, [sid, S.reader, S.location]);
+    const scan = (await c.query(`INSERT INTO scans(user_id, location_id, status, source, media, capture_id, place_how, finished_at)
+      VALUES ($1, $2, 'done', 'photo', '[]', $3, 'unknown', now()) RETURNING id`, [S.reader, S.location, sid])).rows[0].id;
+    await c.query(`INSERT INTO capture_shots(session_id, seq, meta, path, scan_id, taken_at, created_at) VALUES ($1, 0, '{"how":"file"}', '0.img', $2, now() - interval '3 hours', now() - interval '1 hour')`, [sid, scan]);
+    const s = (await c.query(`INSERT INTO sightings(book_id, location_id, user_id, kind, status) VALUES ($1, $2, $3, 'seen', 'pending') RETURNING id`, [S.book2, S.location, S.reader])).rows[0].id;
+    await c.query(`INSERT INTO scan_items(scan_id, title, author, via, book_id, decision, sighting_id, crop_path, frame_path, spot, auto)
+      VALUES ($1, 'Deep Work', 'Cal Newport', 'vision', $2, 'approved', $3, 't/ev-crop.jpg', 't/scan-e2e-1_x.jpg', '{"poly":[[0.1,0.1],[0.2,0.1],[0.2,0.9],[0.1,0.9]]}', true)`, [scan, S.book2, s]);
+    const admin = { Cookie: `seferehov_session=${S.adminToken}` };
+    const r = await (await fetch(`${base}/api/review`, { headers: admin })).json();
+    const e = r.sightings.find((x) => x.id === Number(s))?.evidence;
+    assert.ok(e, 'evidence for the admin');
+    assert.equal(e.crop, '/uploads/t/ev-crop.jpg');
+    assert.equal(e.shelf, '/uploads/t/scan-e2e-1_x.jpg');
+    assert.deepEqual(e.poly, [[0.1, 0.1], [0.2, 0.1], [0.2, 0.9], [0.1, 0.9]]);
+    assert.equal(e.place_how, 'unknown');
+    assert.ok(Math.abs(e.delay_s - 7200) < 5, `taken 2 h before upload: ${e.delay_s}`);
+    // The screen shows it, in both languages, without errors.
+    for (const lang of ['he', 'en']) {
+      const context = await browser.newContext({ locale: lang === 'he' ? 'he-IL' : 'en-US', serviceWorkers: 'block', viewport: { width: 400, height: 800 } });
+      await context.addCookies([{ name: 'seferehov_session', value: S.adminToken, url: base }]);
+      await context.addInitScript((l) => { try { localStorage.setItem('seferehov:lang', l); } catch { /* */ } }, lang);
+      const page = await context.newPage();
+      await page.goto(`${base}/review`);
+      const li = page.locator(`li[data-type="sighting"][data-id="${s}"]`);
+      await li.waitFor({ timeout: 10_000 });
+      assert.equal(await li.locator('.ev-crop img').count(), 1);
+      assert.match(await li.innerText(), lang === 'he' ? /צולם 2 שעות לפני ההעלאה/ : /photo taken 2 h before upload/);
+      await li.locator('[data-shelf]').click();
+      assert.equal(await li.locator('.ev-shelf polygon').count(), 1);
+      await context.close();
+    }
+  } finally { await c.end(); }
+});
+
+test('gallery photos: when and where they were taken is kept per photo at a library, never the place for home books', async () => {
+  const c = new pg.Client(dbUrl);
+  await c.connect();
+  try {
+    const jpeg = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#777' } }).jpeg().toBuffer();
+    const send = async (fields) => {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
+      form.append('photo', new Blob([jpeg], { type: 'image/jpeg' }), 'photo.jpg');
+      return fetch(`${base}/api/captures`, { method: 'POST', headers: { cookie: `seferehov_session=${S.readerToken}` }, body: form });
+    };
+    const exif = { taken_at: '2026-11-30T07:13:00.000Z', photo_lat: 32.0801, photo_lon: 34.7801, meta: '{"how":"file"}', seq: 0, at: '' };
+    const atLib = randomUUID(), home = randomUUID();
+    assert.equal((await send({ session: atLib, code: S.code, kind: 'seen', lang: 'en', lat: 48.85, lon: 2.35, ...exif })).status, 200);
+    assert.equal((await send({ session: home, owner: 'mine', lang: 'en', ...exif })).status, 200);
+    const shot = async (sid) => (await c.query('SELECT taken_at, photo_lat, photo_lon FROM capture_shots WHERE session_id = $1', [sid])).rows[0];
+    const a = await shot(atLib), h = await shot(home);
+    assert.equal(a.taken_at.toISOString(), '2026-11-30T07:13:00.000Z');
+    assert.deepEqual([a.photo_lat, a.photo_lon], [32.0801, 34.7801]);
+    assert.equal(h.taken_at.toISOString(), '2026-11-30T07:13:00.000Z');
+    assert.deepEqual([h.photo_lat, h.photo_lon], [null, null], 'no coordinates of a home');
+    await c.query('DELETE FROM capture_sessions WHERE id = ANY($1::uuid[])', [[atLib, home]]); // not sorted in this test
+  } finally { await c.end(); }
+});

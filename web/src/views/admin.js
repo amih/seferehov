@@ -1,6 +1,6 @@
 import { api, getMe } from '../api.js';
 import { navigate, replaceUrl } from '../nav.js';
-import { esc, toast, confirmDialog } from '../ui.js';
+import { esc, toast, confirmDialog, photoPlaceText } from '../ui.js';
 import { lang } from '../i18n.js';
 import { tracked } from '../analytics.js';
 import { todoTabs } from '../todo.js';
@@ -167,17 +167,29 @@ export default async function adminView(root) {
     };
     const since = (d, days) => d && Date.now() - new Date(d) < days * 864e5;
     const count = (f) => readers.filter(f).length;
-    const LEVEL = ['new', 'trusted', 'reviewer', 'admin'];
+    const LEVEL = [L('new', 'חדש'), L('trusted', 'מהימן'), L('reviewer', 'בודק'), L('admin', 'מנהל')];
+    // The trust level, set here (server/src/trust.js): admin only from ADMIN_EMAILS, never user 1.
+    const trustCell = (r) => {
+      const change = r.trust_change && `<br><span class="muted small">${{ auto_trust: L('trusted automatically', 'קיבל אמון אוטומטית'), set_trust: L('set by an admin', 'נקבע בידי מנהל'),
+        clear_and_trust: L('cleared and trusted', 'נוקה וקיבל אמון') }[r.trust_change.action] ?? ''} ${day(r.trust_change.at)}</span>`;
+      if (r.id === 1 || r.trust_level >= 3) return `${LEVEL[r.trust_level]}${change || ''}`;
+      return `<select class="trust-pick" data-trust="${r.id}" aria-label="${L('Trust level', 'רמת אמון')}">${[0, 1, 2].map((l) =>
+        `<option value="${l}"${l === r.trust_level ? ' selected' : ''}>${LEVEL[l]}</option>`).join('')}</select>${change || ''}`;
+    };
     return `<div class="stat-row">${[['Readers', readers.length], ['Joined in 7 days', count((r) => since(r.created_at, 7))],
       ['In today', count((r) => since(r.last_seen, 1))], ['In this week', count((r) => since(r.last_seen, 7))],
       ['Did something', count((r) => r.scans + r.reports + r.home_books + r.reviews)], ['Phone alerts on', count((r) => r.phones)],
-      [L('Suspects', 'חשודים'), count((r) => r.suspicion > 0 && !r.cleared_at)], [L('Blocked', 'חסומים'), count((r) => r.blocked)]]
+      [L('Suspects', 'חשודים'), count((r) => r.suspicion > 0 && !r.cleared_at)], [L('Blocked', 'חסומים'), count((r) => r.blocked)],
+      [L('Trusted automatically', 'קיבלו אמון אוטומטית'), count((r) => r.trust_change?.action === 'auto_trust')]]
         .map(([k, v]) => `<div class="stat"><b>${n(v)}</b><span>${k}</span></div>`).join('')}</div>
       <p class="muted small">${L('Newest first. "Last in": last visit while signed in, or last report. Points: all time (this week). ▸ shows what a reader did, why they are suspected, and what you can do. Places from the IP (DB-IP, on our server): at sign-up → last seen.',
         'החדשים ראשונים. "נכנס לאחרונה": ביקור מחובר או דיווח אחרון. ▸ מראה מה הקורא עשה, למה הוא חשוד ומה אפשר לעשות. מקום לפי כתובת ה-IP (DB-IP, בשרת שלנו): בהרשמה ← לאחרונה.')}</p>
-      ${table(['Reader', L('Signed up with', 'הרשמה'), 'Joined', L('Last login', 'כניסה אחרונה'), 'Last in', L('Place', 'מקום'), 'Points', 'Scans', L('Books', 'ספרים'), 'Reports', 'At home',
+      <p class="muted small">${L('Trust: new readers\' book reports wait for review; trusted readers\' go live (unless far from the library); reviewers also review others. A new reader becomes trusted automatically after 20 approved books or reports and 7 days, if nothing of theirs was removed and they were never suspected or blocked. Admins only from ADMIN_EMAILS.',
+        'אמון: דיווחי ספרים של קוראים חדשים מחכים לבדיקה; של קוראים מהימנים מתפרסמים מיד (אלא אם צולמו רחוק מהספרייה); בודקים גם בודקים דיווחים של אחרים. קורא חדש מקבל אמון אוטומטית אחרי 20 ספרים או דיווחים שאושרו ושבעה ימים, אם שום דבר שלו לא הוסר והוא לא נחשד ולא נחסם. מנהלים רק דרך ADMIN_EMAILS.')}</p>
+      ${table(['Reader', L('Trust', 'אמון'), L('Signed up with', 'הרשמה'), 'Joined', L('Last login', 'כניסה אחרונה'), 'Last in', L('Place', 'מקום'), 'Points', 'Scans', L('Books', 'ספרים'), 'Reports', 'At home',
         L('Libraries', 'ספריות'), L('Edits', 'עריכות'), 'Reviews', L('Help votes', 'הצבעות'), 'Alerts', '📱', L('Suspicion', 'חשד')], readers.map((r) => [
-        `<button class="link small" data-activity="${r.id}" aria-label="Activity">${r.id === openReader ? '▾' : '▸'}</button> #${r.id} <a href="/r/${r.id}" dir="auto">${esc(r.screen_name || '(no name yet)')}</a><br><span class="muted small">${esc(r.email)}${r.trust_level ? ` · ${LEVEL[r.trust_level]}` : ''}</span>`,
+        `<button class="link small" data-activity="${r.id}" aria-label="Activity">${r.id === openReader ? '▾' : '▸'}</button> #${r.id} <a href="/r/${r.id}" dir="auto">${esc(r.screen_name || '(no name yet)')}</a><br><span class="muted small">${esc(r.email)}</span>`,
+        trustCell(r),
         r.signup_method === 'google' || (!r.signup_method && r.google) ? 'Google' : L('e-mail link', 'קישור במייל'),
         day(r.created_at), ago(r.last_login_at), ago(r.last_seen), `${place(r.signup_geo)}${r.last_geo && JSON.stringify(r.last_geo) !== JSON.stringify(r.signup_geo) ? ` → ${place(r.last_geo)}` : ''}`,
         `${n(r.karma)}${r.week_points ? ` <span class="muted small">(+${n(r.week_points)})</span>` : ''}`,
@@ -283,17 +295,24 @@ export default async function adminView(root) {
     btn.textContent = '▾';
     const row = document.createElement('tr');
     row.className = 'activity-row';
-    row.innerHTML = `<td colspan="18"><p class="muted small">Loading…</p></td>`;
+    row.innerHTML = `<td colspan="19"><p class="muted small">Loading…</p></td>`;
     tr.after(row);
     try {
       const { activity } = await api(`/api/admin/readers/${btn.dataset.activity}`);
       row.firstElementChild.innerHTML = activity.length ? `<ul class="activity-list">${activity.map((a) => `<li><span class="muted small">${esc(new Date(a.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>
-        <b>${esc(a.what)}</b>${a.detail ? ` <span class="muted small">${esc(a.detail)}</span>` : ''}
+        <b>${esc(a.what)}</b>${a.detail ? ` <span class="muted small">${esc(a.detail)}</span>` : ''}${a.photos && photoPlaceText(a.photos) ? ` <span class="muted small">· ${esc(photoPlaceText(a.photos))}</span>` : ''}
         ${a.book_id ? ` · <a href="/b/${a.book_id}" dir="auto">${esc(a.title ?? `#${a.book_id}`)}</a>` : ''}
         ${a.code ? ` · <a href="/l/${esc(a.code)}" dir="auto">${esc(a.place || a.code)}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Nothing yet.</p>';
       row.firstElementChild.insertAdjacentHTML('beforeend', `<p><button class="btn small danger" data-revert-fixes="${btn.dataset.activity}">↩ Undo all this reader's book fixes</button></p>`);
       const sg = await api(`/api/admin/readers/${btn.dataset.activity}/signals`);
       const uid = btn.dataset.activity;
+      const at = await api(`/api/admin/readers/${uid}/auto-trust`).catch(() => null);
+      if (at?.stats) {
+        row.firstElementChild.insertAdjacentHTML('beforeend', `<h3>${L('Automatic trust', 'אמון אוטומטי')}</h3>
+          <p class="muted small">${L('Approved', 'אושרו')}: ${n(at.stats.approved)} / ${at.rule.approved} (${n(at.stats.reports)} ${L('reports', 'דיווחים')}, ${n(at.stats.home_books)} ${L('home books', 'ספרים בבית')};
+            ${L('approvals by the app alone not counted', 'אישורים של האפליקציה לבדה לא נספרים')}) · ${L('rejected', 'נדחו')}: ${n(at.stats.rejected)} · ${L('suspicion', 'חשד')}: ${n(at.stats.suspicion)}
+            · ${at.ok ? `<b>${L('qualifies: trusted at the next check', 'עומד בתנאים: יקבל אמון בבדיקה הבאה')}</b>` : `${L('not yet', 'עוד לא')}: ${esc(at.why.join(', '))}`}</p>`);
+      }
       row.firstElementChild.insertAdjacentHTML('beforeend', `<h3>${L('Suspicion', 'חשד')}: ${n(sg.score)}</h3>
         ${sg.reasons.length ? `<ul class="activity-list">${sg.reasons.map((r) => `<li><b>${n(r.points)}</b> ${esc(r.text)}${r.n > 1 ? ` ×${r.n}` : ''} <span class="muted small">${when(r.last)} ${esc(r.detail ? JSON.stringify(r.detail) : '')}</span></li>`).join('')}</ul>`
           : `<p class="muted small">${L('No signals.', 'אין סימנים.')}</p>`}
@@ -303,6 +322,19 @@ export default async function adminView(root) {
           <button class="btn small" data-reader-act="restore" data-id="${uid}">↩ ${L('Bring content back', 'החזרת התוכן')}</button></p>`);
     } catch (err) { row.firstElementChild.innerHTML = `<p class="note">${esc(err.message)}</p>`; }
   }
+
+  // The trust level picked in a reader's row.
+  body.addEventListener('change', async (e) => {
+    const sel = e.target.closest('select[data-trust]');
+    if (!sel) return;
+    const level = Number(sel.value), was = [...sel.options].find((o) => o.defaultSelected)?.value;
+    if (!await confirmDialog(L(`Set reader #${sel.dataset.trust} to "${sel.selectedOptions[0].textContent}"?`, `לשנות את קורא #${sel.dataset.trust} ל"${sel.selectedOptions[0].textContent}"?`), L('Yes', 'כן'))) {
+      sel.value = was; return;
+    }
+    sel.disabled = true;
+    await api(`/api/admin/readers/${sel.dataset.trust}/trust`, { method: 'POST', json: { level } })
+      .then(() => { toast(L('Saved', 'נשמר')); show(); }, (err) => { toast(err.message); sel.value = was; sel.disabled = false; });
+  });
 
   body.addEventListener('click', async (e) => {
     const bt = e.target.closest('[data-busy-tell]');

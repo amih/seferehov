@@ -19,7 +19,7 @@
 import { POINTS } from './config.js';
 import { one, many, q, tx } from './db.js';
 import { requireUser } from './auth.js';
-import { award, maybePromote, audit } from './moderation.js';
+import { award, audit } from './moderation.js';
 import { splitAuthors } from './locations.js';
 import { BOOK_PHOTOS_SQL } from './seo.js';
 import { GENRES, LANGUAGES } from './genres.js';
@@ -103,7 +103,6 @@ async function applyFix(db, fix, byUserId) {
   // An undo by the fix's own author earns nothing: it takes back their own mistake.
   const own = fix.reverts && (await db.query('SELECT user_id FROM book_fixes WHERE id = $1', [fix.reverts])).rows[0]?.user_id === fix.user_id;
   if (!own) await award(db, { userId: fix.user_id, points: POINTS.fix, reason: 'book_fix', refType: 'book_fix', refId: fix.id, by: byUserId });
-  await maybePromote(db, fix.user_id);
 }
 
 // One suggested change: replaces the reader's own waiting fix of the same thing, then

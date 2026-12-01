@@ -26,6 +26,7 @@ import { absorbOsmTwin } from './duplicates.js';
 import { autoNameSoon } from './autoname.js';
 import { photoQuotaOk, newReaderLimit, actionTime } from './guard.js';
 import { notePosition, noteNewLibrary } from './suspect.js';
+import { cleanPhotoMeta, scanPlace, applyPhotoPlace, forgetPhotoGps } from './photoplace.js';
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -69,8 +70,13 @@ export default async function captureRoutes(app) {
     await rm(tmp, { force: true });
     let meta = {};
     try { meta = JSON.parse(fields.meta ?? '{}'); } catch {}
-    await q(`INSERT INTO capture_shots (session_id, seq, taken_ms, meta, path) VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (session_id, seq) DO NOTHING`, [session.id, seq, Number.isFinite(Number(fields.at)) ? Math.round(Number(fields.at)) : null, meta, path]);
+    // A photo picked from the gallery: when and where it was taken (its EXIF, read on the phone;
+    // photoplace.js). The coordinates only for photos at a library (or not placed yet), never of home.
+    const pm = cleanPhotoMeta(fields);
+    const gps = session.location_id || (session.guessed && !session.owner);
+    await q(`INSERT INTO capture_shots (session_id, seq, taken_ms, meta, path, taken_at, photo_lat, photo_lon) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             ON CONFLICT (session_id, seq) DO NOTHING`, [session.id, seq, Number.isFinite(Number(fields.at)) ? Math.round(Number(fields.at)) : null, meta, path,
+      pm.taken_at, gps ? pm.lat : null, gps ? pm.lon : null]);
     // A photo for a session already sorted: it is sorted on its own, later.
     await q(`UPDATE capture_sessions SET last_shot_at = now(), status = CASE WHEN status = 'done' THEN 'open' ELSE status END WHERE id = $1`, [session.id]);
     return { capture: { session: session.id, seq } };
@@ -247,10 +253,12 @@ async function sortSession(s) {
     const id = crypto.randomUUID();
     await mkdir(join(MEDIA_DIR, id), { recursive: true });
     for (const [name, i] of files) await copyFile(join(dir, ok[i].row.path), join(MEDIA_DIR, id, name));
+    // How far from the library: from the photos' own GPS when they have it (photoplace.js).
+    const place = await scanPlace(s.location_id, files.map(([, i]) => ({ ...ok[i].row, meta: ok[i].meta })), s.distance_m);
     await q(
-      `INSERT INTO scans(id, location_id, user_id, kind, media, distance_m, lang, source, book_code, owner, friend_name, capture_id, situation)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-      [id, s.location_id, s.user_id, s.kind, JSON.stringify(media), s.distance_m, s.lang, source, bookCode, s.owner, s.friend_name, s.id, situation]);
+      `INSERT INTO scans(id, location_id, user_id, kind, media, distance_m, lang, source, book_code, owner, friend_name, capture_id, situation, place_how)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [id, s.location_id, s.user_id, s.kind, JSON.stringify(media), place.distance_m, s.lang, source, bookCode, s.owner, s.friend_name, s.id, situation, place.place_how]);
     for (const [, i] of files) scanOf.set(i, id);
     if (s.location_id) autoNameSoon({ id: s.location_id }, { lang: s.lang, log }); // no name yet: one (LIBRARY_AUTONAME=1)
     return id;
@@ -329,9 +337,11 @@ export async function answerSituation(user, sessionId, answer) {
   const hints = kind === 'home' || kind === 'friend' ? Object.fromEntries(Object.entries(s.hints ?? {}).filter(([k]) => !['lat', 'lon', 'acc'].includes(k))) : s.hints;
   await q(`UPDATE capture_sessions SET location_id = $2, owner = $3, friend_name = $4, distance_m = $5, answer = $6, answered_at = now(), hints = $7 WHERE id = $1`,
     [s.id, place.location_id, place.owner, place.friend_name, place.distance_m, { kind: answer.kind, final: kind, at: new Date().toISOString(), ...(answer.assumed ? { assumed: true } : {}) }, hints]);
-  const scans = await many(
-    `UPDATE scans SET location_id = $2, owner = $3, friend_name = $4, distance_m = $5, situation = NULL WHERE capture_id = $1 RETURNING *`,
-    [s.id, place.location_id, place.owner, place.friend_name, place.distance_m]);
+  if (kind === 'home' || kind === 'friend') await forgetPhotoGps(s.id);
+  // At a library: each scan's distance from its own photos' GPS again, when they have it (photoplace.js).
+  const scans = await applyPhotoPlace(await many(
+    `UPDATE scans SET location_id = $2, owner = $3, friend_name = $4, distance_m = $5, place_how = NULL, situation = NULL WHERE capture_id = $1 RETURNING *`,
+    [s.id, place.location_id, place.owner, place.friend_name, place.distance_m]));
   // What waited for the place: books already on that library's shelf are confirmed, and books sure enough
   // (AUTO_APPROVE_AT) are approved, as for photos whose place was known (scans.js runScan). Until 26 Nov 2026
   // only the first ran here, so a session read before its place was answered left even 92% books to the reader.

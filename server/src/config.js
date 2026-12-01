@@ -20,7 +20,6 @@ export const config = {
   indexNowKey: /^[a-zA-Z0-9-]{8,128}$/.test(env.INDEXNOW_KEY || '') ? env.INDEXNOW_KEY : '',
   // Google Books API key (free, 1000 lookups/day). Optional but the keyless quota runs out.
   googleBooksKey: env.GOOGLE_BOOKS_API_KEY || '',
-  trustThreshold: Number(env.TRUST_THRESHOLD || 5),
   // 1 = every new library and every library change waits for a reviewer (admins excepted).
   reviewAllLocations: (env.REVIEW_ALL_LOCATIONS ?? '1') === '1',
   // Admins get one email per this many minutes when something waits for review. 0 = off.

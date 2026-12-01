@@ -69,6 +69,27 @@ export function privacyDialog(snippets = []) {
   }).then((fix) => !fix);
 }
 
+// Where and when a scan's photos were taken (server/src/photoplace.js), for the review queue and
+// /admin: "photo's GPS: 40 m away · photo taken 2 h before upload". p: { place_how, distance_m, delay_s, taken_at }.
+export function awayText(m) {
+  return m >= 1000 ? t('review.away_km', { km: Math.round(m / 1000).toLocaleString('en') }) : t('review.away', { m });
+}
+export function delayText(s) {
+  const m = Math.round(s / 60);
+  if (m < 60) return t('review.delay_m', { n: Math.max(1, m) });
+  const h = Math.round(s / 3600);
+  return h < 48 ? t('review.delay_h', { n: h }) : t('review.delay_d', { n: Math.round(s / 86400) });
+}
+export function photoPlaceText(p) {
+  if (!p) return '';
+  const where = p.place_how === 'unknown' ? t('review.place_unknown')
+    : p.distance_m == null ? (p.place_how ? t('review.no_gps') : '')
+      : t(p.place_how === 'photo' ? 'review.place_photo' : p.place_how === 'device' ? 'review.place_device' : 'review.away', { d: awayText(p.distance_m), m: p.distance_m });
+  const when = p.delay_s == null || p.delay_s < -600 ? (p.picked || p.delay_s != null ? t('review.taken_unknown') : '')
+    : p.delay_s < 60 ? t('review.taken_now') : t('review.taken', { d: delayText(p.delay_s) });
+  return [where, when].filter(Boolean).join(' · ');
+}
+
 export function timeAgo(iso) {
   const s = (Date.now() - new Date(iso)) / 1000;
   if (s < 90) return t('time.just_now');

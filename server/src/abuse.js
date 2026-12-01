@@ -4,6 +4,7 @@ import { many } from './db.js';
 import { requireUser } from './auth.js';
 import { listBlocks, liftBlock, blockUser, readGuardState, LIMITS, NEW_PHOTOS_PER_LIBRARY_DAY, IP_WRITES, READ_IP, GLOBAL_ANON_PER_MIN, FP_PER_MIN } from './guard.js';
 import { clearAndTrust, setAsideContent, restoreContent, scoreOf, OWNER_ID, BLOCK_AT, NEW_DAYS } from './suspect.js';
+import { setTrust, readerStats, autoTrustCheck, AUTO_TRUST } from './trust.js';
 
 const ADMIN = { preHandler: requireUser(3) };
 const id = (req) => Number(req.params.id);
@@ -29,6 +30,19 @@ export default async function abuseRoutes(app) {
     ...(await scoreOf(id(req))),
     signals: await many('SELECT signal, key, points, detail, created_at FROM suspect_signals WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100', [id(req)]),
   }));
+
+  // The reader's trust level: new (0), trusted (1) or reviewer (2). Not admin (only ADMIN_EMAILS),
+  // never user 1; written to audit_log (trust.js).
+  app.post('/api/admin/readers/:id/trust', ADMIN, async (req, reply) => {
+    const r = await setTrust(id(req), Number(req.body?.level), req.user.id);
+    return r.error ? reply.code(r.status).send({ error: r.error }) : r;
+  });
+
+  // How far a new reader is from automatic trust (trust.js).
+  app.get('/api/admin/readers/:id/auto-trust', ADMIN, async (req) => {
+    const s = await readerStats(id(req));
+    return { rule: AUTO_TRUST, stats: s, ...(s ? autoTrustCheck(s) : { ok: false, why: ['not a new reader'] }) };
+  });
 
   // "Clear and trust": block lifted, hidden content back, trusted from now on.
   app.post('/api/admin/readers/:id/clear', ADMIN, async (req) => clearAndTrust(id(req), req.user.id));

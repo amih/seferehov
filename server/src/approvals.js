@@ -18,6 +18,7 @@ import { fixesToVote } from './fixes.js';
 import { queueWaits, keepForReview } from './scans.js';
 import { CROP_SHOWN_SQL } from './confidence.js';
 import { helpCount } from './help.js';
+import { autoTrustSoon } from './trust.js';
 
 const UNDO_DAYS = 14;
 
@@ -96,8 +97,7 @@ export async function approveItem(item, scan, user, { title, author } = {}) {
   // Did these covers fill a gap? The first photo of a book's front or back earns points.
   const lacked = covers ? await one('SELECT book_lacks_front($1) AS front, book_lacks_back($1) AS back', [book.id]) : null;
   const loc = await one('SELECT id, status FROM locations WHERE id = $1', [scan.location_id]);
-  const far = scan.distance_m == null || scan.distance_m > config.maxReportDistanceM;
-  const status = loc.status === 'approved' ? initialStatus(user, { far }) : 'pending';
+  const status = loc.status === 'approved' ? initialStatus(user, { distance_m: scan.distance_m, place_how: scan.place_how }) : 'pending';
   const sighting = await tx(async (db) => {
     const s = (await db.query(
       `INSERT INTO sightings(book_id, location_id, user_id, kind, status, distance_m, photo_id, back_photo_id)
@@ -472,6 +472,7 @@ export default async function approvalRoutes(app) {
       keepForReview(item, outcome, { title: result?.book?.title, authors: result?.book?.authors }).catch((err) => req.log.warn({ err, item: item.id }, 'keep for review'));
     }
     await closeIfDone(item.scan_id);
+    if (decision === 'approved' && req.user.trust_level === 0) autoTrustSoon(req.user.id, req.log); // 20 approved: trusted (trust.js)
     return { status: result?.sighting?.status ?? null, ...(await counts(req.user.id)) };
   });
 

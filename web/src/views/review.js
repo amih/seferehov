@@ -1,11 +1,31 @@
 import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
-import { esc, timeAgo, toast } from '../ui.js';
+import { esc, timeAgo, toast, awayText, photoPlaceText } from '../ui.js';
 import { t } from '../i18n.js';
 import { todoTabs } from '../todo.js';
 
 const flag = (f) => (f ? `<p class="note">⚠️ ${t('mod.private')}: ${(f.snippets ?? []).map((x) => `<mark>${esc(x)}</mark>`).join(' ')} <span class="muted small">${esc(f.reason ?? '')}</span></p>` : '');
 const yesNo = (v) => t(v ? 'review.yes' : 'review.no');
+const pts = (poly) => poly.map((p) => p.join(',')).join(' ');
+
+// A book report's evidence (admins and the reader who sent it; server/src/review.js): the spine's
+// cut-out, the cover photos, and the shelf photo it was cut from, with the spine outlined.
+function evidence(s) {
+  const e = s.evidence;
+  if (!e) return '';
+  const pics = [
+    e.crop && `<figure class="ev-crop"><a href="${esc(e.crop)}" target="_blank"><img src="${esc(e.crop)}" alt="" loading="lazy"></a><figcaption>${t('review.spine')}</figcaption></figure>`,
+    e.cover && `<figure><a href="${esc(e.cover)}" target="_blank"><img src="${esc(e.cover)}" alt="" loading="lazy"></a><figcaption>${t('review.cover')}</figcaption></figure>`,
+    e.back && `<figure><a href="${esc(e.back)}" target="_blank"><img src="${esc(e.back)}" alt="" loading="lazy"></a><figcaption>${t('review.back')}</figcaption></figure>`,
+  ].filter(Boolean).join('');
+  const place = photoPlaceText({ ...e, distance_m: s.distance_m });
+  return `<div class="ev">${pics ? `<div class="ev-pics">${pics}</div>` : ''}
+    ${e.read ? `<span class="muted small">${t('review.read_as')}: <span dir="auto">${esc(e.read)}</span>${e.auto ? ` · ${t('review.auto')}` : ''}</span><br>` : ''}
+    ${place ? `<span class="muted small">${esc(place)}</span><br>` : ''}
+    ${e.shelf ? `<button class="link small" data-shelf>${t('review.shelf')}</button>
+      <div class="ev-shelf" hidden><a href="${esc(e.shelf)}" target="_blank"><img src="${esc(e.shelf)}" alt="" loading="lazy"></a>${e.poly
+        ? `<svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><polygon points="${pts(e.poly)}"/></svg>` : ''}</div>` : ''}</div>`;
+}
 
 // Old → new for each changed field.
 function editLines(e) {
@@ -54,13 +74,21 @@ export default async function reviewView(root) {
     <ul class="review">${sightings.map((s) => `
       <li data-type="sighting" data-id="${s.id}">
         ${s.thumb || s.cover_url ? `<img src="${esc(s.thumb || s.cover_url)}" alt="">` : '<span class="noimg"></span>'}
-        <div><strong>${esc(s.title)}</strong> — ${t(`review.kind.${s.kind}`)}<br>
+        <div><strong dir="auto">${esc(s.title)}</strong> — ${t(`review.kind.${s.kind}`)}<br>
           <span class="muted">${t('review.at')} <a href="/l/${s.code}">${esc(s.location_name || s.code)}</a> · ${who(s)} · ${timeAgo(s.created_at)}
-          ${s.distance_m == null ? ` · ${t('review.no_gps')}` : ` · ${t('review.away', { m: s.distance_m })}`}</span></div>
+          ${s.evidence?.place_how ? '' : s.distance_m == null ? ` · ${t('review.no_gps')}` : ` · ${awayText(s.distance_m)}`}</span>
+          ${evidence(s)}</div>
         <div class="col"><button class="btn primary" data-d="approved">${t('review.approve')}</button><button class="btn" data-d="rejected">${t('review.reject')}</button></div>
       </li>`).join('') || `<p class="muted">${t('review.nothing')}</p>`}</ul>
   </section>`;
   root.onclick = async (e) => {
+    const sh = e.target.closest('button[data-shelf]');
+    if (sh) {
+      const box = sh.nextElementSibling;
+      box.hidden = !box.hidden;
+      sh.textContent = t(box.hidden ? 'review.shelf' : 'review.shelf_hide');
+      return;
+    }
     const b = e.target.closest('button[data-d]');
     if (!b) return;
     const li = b.closest('li');

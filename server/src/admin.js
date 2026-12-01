@@ -10,6 +10,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { listTraces, readTrace, traceFilePath } from './trace.js';
 import { traceUpload } from './scans.js';
+import { scanPhotos } from './photoplace.js';
 
 const ADMIN = 3;
 const DAYS = 30;
@@ -134,6 +135,8 @@ async function readers() {
     `SELECT u.id, u.screen_name, u.email, u.trust_level, u.created_at, u.google_sub IS NOT NULL AS google,
             GREATEST(u.last_seen_at, a.last_act) AS last_seen, u.last_login_at, u.signup_method,
             u.signup_geo, u.last_geo, u.suspicion, u.cleared_at, u.invited_by,
+            (SELECT json_build_object('action', a.action, 'at', a.created_at) FROM audit_log a WHERE a.ref_type = 'user' AND a.ref_id = u.id
+                AND a.action IN ('set_trust', 'auto_trust', 'clear_and_trust') ORDER BY a.id DESC LIMIT 1) AS trust_change,
             EXISTS (SELECT 1 FROM blocks b WHERE b.kind = 'user' AND b.value = u.id::text AND b.lifted_at IS NULL
                       AND (b.expires_at IS NULL OR b.expires_at > now())) AS blocked,
             COALESCE(k.karma, 0)::int AS karma, COALESCE(k.week, 0)::int AS week_points,
@@ -162,23 +165,34 @@ async function readers() {
 // One reader's last 100 actions, newest first: scans, reports, home books, reviews,
 // libraries added, library checks, book fixes and alerts.
 async function readerActivity(userId) {
-  return many(
+  const rows = await many(
     `SELECT * FROM (
-       SELECT s.created_at AS at, 'scan' AS what, s.source || ' · ' || s.status AS detail, l.code, l.name AS place, NULL::bigint AS book_id
+       SELECT s.created_at AS at, 'scan' AS what, s.source || ' · ' || s.status AS detail, l.code, l.name AS place, NULL::bigint AS book_id,
+              s.id AS scan_id, s.place_how, s.distance_m
          FROM scans s LEFT JOIN locations l ON l.id = s.location_id WHERE s.user_id = $1
-       UNION ALL SELECT s.created_at, 'report', s.kind || ' · ' || s.status, l.code, l.name, b.id
+       UNION ALL SELECT s.created_at, 'report', s.kind || ' · ' || s.status, l.code, l.name, b.id, NULL, NULL, NULL
          FROM sightings s JOIN locations l ON l.id = s.location_id JOIN books b ON b.id = s.book_id WHERE s.user_id = $1
-       UNION ALL SELECT m.created_at, 'home book', NULL, NULL, NULL, m.book_id FROM my_books m WHERE m.user_id = $1
-       UNION ALL SELECT r.updated_at, 'review', CASE WHEN r.rating IS NOT NULL THEN r.rating || '★' END, NULL, NULL, r.book_id FROM book_reviews r WHERE r.user_id = $1
-       UNION ALL SELECT l.created_at, 'new library', l.status, l.code, l.name, NULL FROM locations l WHERE l.created_by = $1
-       UNION ALL SELECT c.created_at, 'library check', c.state, l.code, l.name, NULL FROM location_checks c JOIN locations l ON l.id = c.location_id WHERE c.user_id = $1
-       UNION ALL SELECT e.created_at, 'library change', e.status || ' · ' || (SELECT string_agg(k, ', ') FROM jsonb_object_keys(e.changes) k), l.code, l.name, NULL
+       UNION ALL SELECT m.created_at, 'home book', NULL, NULL, NULL, m.book_id, NULL, NULL, NULL FROM my_books m WHERE m.user_id = $1
+       UNION ALL SELECT r.updated_at, 'review', CASE WHEN r.rating IS NOT NULL THEN r.rating || '★' END, NULL, NULL, r.book_id, NULL, NULL, NULL FROM book_reviews r WHERE r.user_id = $1
+       UNION ALL SELECT l.created_at, 'new library', l.status, l.code, l.name, NULL, NULL, NULL, NULL FROM locations l WHERE l.created_by = $1
+       UNION ALL SELECT c.created_at, 'library check', c.state, l.code, l.name, NULL, NULL, NULL, NULL FROM location_checks c JOIN locations l ON l.id = c.location_id WHERE c.user_id = $1
+       UNION ALL SELECT e.created_at, 'library change', e.status || ' · ' || (SELECT string_agg(k, ', ') FROM jsonb_object_keys(e.changes) k), l.code, l.name, NULL, NULL, NULL, NULL
          FROM location_edits e JOIN locations l ON l.id = e.location_id WHERE e.user_id = $1
-       UNION ALL SELECT h.created_at, 'help vote', NULL, NULL, NULL, NULL FROM help_votes h WHERE h.user_id = $1
-       UNION ALL SELECT f.created_at, 'book fix', f.field || ' · ' || f.status || ' · ' || left(COALESCE(f.new_value, ''), 60), NULL, NULL, f.book_id FROM book_fixes f WHERE f.user_id = $1
-       UNION ALL SELECT w.created_at, 'alert', w.kind || COALESCE(' · ' || w.query, ''), NULL, NULL, w.book_id FROM book_watches w WHERE w.user_id = $1
+       UNION ALL SELECT h.created_at, 'help vote', NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM help_votes h WHERE h.user_id = $1
+       UNION ALL SELECT f.created_at, 'book fix', f.field || ' · ' || f.status || ' · ' || left(COALESCE(f.new_value, ''), 60), NULL, NULL, f.book_id, NULL, NULL, NULL FROM book_fixes f WHERE f.user_id = $1
+       UNION ALL SELECT w.created_at, 'alert', w.kind || COALESCE(' · ' || w.query, ''), NULL, NULL, w.book_id, NULL, NULL, NULL FROM book_watches w WHERE w.user_id = $1
+       UNION ALL SELECT a.created_at, 'trust', a.action || COALESCE(' · ' || (a.detail->>'from') || ' → ' || (a.detail->>'to'), ''), NULL, NULL, NULL, NULL, NULL, NULL
+         FROM audit_log a WHERE a.ref_type = 'user' AND a.ref_id = $1 AND a.action IN ('set_trust', 'auto_trust', 'clear_and_trust')
      ) a LEFT JOIN LATERAL (SELECT title FROM books WHERE id = a.book_id) b ON true
      ORDER BY at DESC LIMIT 100`, [userId]);
+  // Scans from photos: when they were taken (EXIF, gallery photos) and how far from the library (photoplace.js).
+  const photos = await scanPhotos(rows.map((r) => r.scan_id));
+  for (const r of rows) {
+    const p = photos.get(r.scan_id);
+    if (r.scan_id) r.photos = { place_how: r.place_how, distance_m: r.distance_m, ...(p ? { taken_at: p.taken_at, delay_s: p.delay_s, picked: p.picked, with_gps: p.with_gps, shots: p.shots } : {}) };
+    delete r.scan_id; delete r.place_how; delete r.distance_m;
+  }
+  return rows;
 }
 
 export default async function adminRoutes(app) {

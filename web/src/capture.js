@@ -1,4 +1,5 @@
 import { esc, shrinkImage } from './ui.js';
+import { photoFields } from './exif.js';
 import { startHints, rememberSession } from './hints.js';
 import { api } from './api.js';
 import { t } from './i18n.js';
@@ -573,12 +574,18 @@ export function captureShots({ panel, request: given, onEnd, screen = 'library',
 }
 
 // Photos picked from the phone's gallery or camera app: one session, sent at once, sorted
-// the same way (no timing or motion: their order is all the server has).
+// the same way (no timing or motion: their order is all the server has). When and where each
+// was taken (its EXIF, if the phone kept it) is read before it is re-encoded (exif.js).
 export async function captureFiles(files, request) {
   const sid = sessionId();
   const picked = [...files].slice(0, 40);
   for (const [seq, f] of picked.entries()) {
-    await enqueue('/api/captures', { ...request(), session: sid, seq, at: '', meta: JSON.stringify({ how: 'file' }) }, { photo: await shrinkImage(f, 4000) }, 'capture');
+    const req = request(), taken = await photoFields(f);
+    // What the picked file carried (for finding out per phone what the gallery keeps): gps, time or none.
+    const exif = taken.photo_lat !== '' ? 'gps' : taken.taken_at ? 'time' : 'none';
+    if (req.owner && !req.code) { taken.photo_lat = ''; taken.photo_lon = ''; } // home or a friend's books: no coordinates sent
+    await enqueue('/api/captures', { ...req, session: sid, seq, at: '', meta: JSON.stringify({ how: 'file', exif, type: String(f.type || '').slice(0, 20) }), ...taken },
+      { photo: await shrinkImage(f, 4000) }, 'capture');
   }
   if (picked.length) await enqueue(`/api/captures/${sid}/end`, { ...request(), n: picked.length }, {}, 'capture-end', { keepFailed: false });
   return picked.length;
