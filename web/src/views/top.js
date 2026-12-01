@@ -8,7 +8,8 @@ export default async function topView(root) {
     <div class="seg"><button data-d="7">${t('top.week')}</button><button data-d="30" class="on">${t('top.month')}</button><button data-d="3650">${t('top.all')}</button></div>
     <div id="stats" class="stats"></div><ol class="leaders" id="list"></ol>
     <p class="muted small">${t('top.legend')}</p>
-    <div id="help"></div></section>`;
+    <div id="help"></div>
+    <p><a class="btn" href="/help">🙋 ${t('hc.menu')}</a></p></section>`;
   const list = root.querySelector('#list');
   async function load(days) {
     try {

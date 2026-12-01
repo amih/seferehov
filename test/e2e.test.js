@@ -162,6 +162,7 @@ const EXTRA = () => [
   `/api/books/lookup?isbn=9789650000001`, `/api/places/search?q=tel`, `/api/libraries/need-help?lat=32.08&lon=34.78`,
   `/api/locations/${S.code}/books/${S.book}`, `/b/${S.book}`, `/l/${S.code}`, `/places`, '/c/il', '/sitemap.xml',
   `/api/invites/${S.invite}`, `/b/${S.book3}`, `/r/${S.reader}`, '/sitemaps/books-1.xml', '/sitemaps/pages.xml', '/sitemaps/shelves-1.xml',
+  `/api/search?q=${encodeURIComponent('אני')}&lat=32.08&lon=34.78`, '/api/search?q=deep&bbox=34.7,32.0,34.9,32.2', '/api/search?bbox=34.7,32.0,34.9,32.2',
 ];
 
 for (const who of ['visitor', 'reader', 'admin']) {
@@ -217,9 +218,9 @@ async function openScreen(context, screen) {
     await sleep(250);
   }
   if (stuck) problems.push(`still loading after ${SETTLE_MS / 1000} s: "${(await page.locator('#view').innerText().catch(() => '')).slice(0, 120)}"`);
-  // The menu opens and lists its items.
+  // The menu opens and lists its items (on the map: ☰ in the search box).
   if (!screen.camera) {
-    const menu = page.locator('#menu-btn');
+    const menu = page.locator('#menu-btn:visible, .ms-menu').first();
     if (await menu.count()) { await menu.click().catch(() => {}); await sleep(300); }
   }
   await page.close();
@@ -661,4 +662,183 @@ test('gallery photos: when and where they were taken is kept per photo at a libr
     assert.deepEqual([h.photo_lat, h.photo_lon], [null, null], 'no coordinates of a home');
     await c.query('DELETE FROM capture_sessions WHERE id = ANY($1::uuid[])', [[atLib, home]]); // not sorted in this test
   } finally { await c.end(); }
+});
+
+
+// --- The map home (stage 1 of docs/UX_REDESIGN_PLAN.md): one search box, the sheet, one tap. ----
+
+test('search: books, libraries and towns, in Hebrew and Latin letters; nothing private or unapproved', async () => {
+  const c = new pg.Client(dbUrl);
+  await c.connect();
+  try {
+    const one = async (sql, args) => (await c.query(sql, args)).rows[0];
+    const lib = async (code, name, status, lon, lat, extra = '') => (await one(
+      `INSERT INTO locations(code, name, geom, status, created_by${extra ? ', merged_into' : ''}) VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326), $5, $6${extra ? `, ${extra}` : ''}) RETURNING id`,
+      [code, name, lon, lat, status, S.reader])).id;
+    const palms = await lib('PALM01', 'ספריית הדקלים', 'approved', 34.79, 32.07);
+    const secret = await lib('SECR01', 'Secret pending box', 'pending', 34.781, 32.081);
+    await lib('GONE01', 'Removed corner box', 'removed', 34.782, 32.082);
+    await lib('MERG01', 'Merged twin box', 'approved', 34.783, 32.083, String(palms));
+    const sagan = (await one(`INSERT INTO books(title, authors, source) VALUES ('Pale Blue Dot', ARRAY['Carl Sagan'], 'test') RETURNING id`)).id;
+    await c.query(`INSERT INTO sightings(book_id, location_id, user_id, kind, status) VALUES ($1, $2, $3, 'seen', 'approved')`, [sagan, palms, S.reader]);
+    const hidden = (await one(`INSERT INTO books(title, authors, source) VALUES ('Zebra secrets', ARRAY['Nobody Known'], 'test') RETURNING id`)).id;
+    await c.query(`INSERT INTO sightings(book_id, location_id, user_id, kind, status) VALUES ($1, $2, $3, 'seen', 'approved')`, [hidden, secret, S.reader]);
+    const waiting = (await one(`INSERT INTO books(title, authors, source) VALUES ('Quokka waiting', ARRAY['Nobody Known'], 'test') RETURNING id`)).id;
+    await c.query(`INSERT INTO sightings(book_id, location_id, user_id, kind, status) VALUES ($1, $2, $3, 'seen', 'pending')`, [waiting, palms, S.reader]);
+
+    const search = async (params, cookie = '') => {
+      const res = await fetch(`${base}/api/search?${new URLSearchParams(params)}`, { headers: { cookie } });
+      assert.equal(res.status, 200);
+      return res.json();
+    };
+    // A Hebrew title: the book, the library that has it with its place on the map, a pin.
+    const he = await search({ q: 'אני הורג', lat: 32.08, lon: 34.78 });
+    const book = he.books.find((b) => b.id === Number(S.book));
+    assert.ok(book, JSON.stringify(he.books));
+    const at = book.places.find((p) => p.code === S.code);
+    assert.ok(at && Math.abs(at.lat - 32.08) < 1e-6 && Math.abs(at.lon - 34.78) < 1e-6 && at.distance_m < 50, JSON.stringify(book.places));
+    assert.ok(he.pins.some((p) => p.code === S.code && p.n >= 1));
+    // Latin letters, an author, any case.
+    const en = await search({ q: 'SAGAN', lang: 'en' });
+    assert.deepEqual(en.books.map((b) => b.title), ['Pale Blue Dot']);
+    assert.deepEqual(en.pins.map((p) => p.code), ['PALM01']);
+    // Libraries by name (Hebrew and Latin) and by code; towns.
+    assert.equal((await search({ q: 'הדקלים' })).libraries[0]?.code, 'PALM01');
+    assert.ok((await search({ q: 'Open-data' })).libraries.some((l) => l.code === 'OSM001'));
+    assert.equal((await search({ q: S.code.toLowerCase() })).libraries[0]?.code, S.code);
+    assert.equal((await search({ q: 'tel', lang: 'en' })).places[0]?.name, 'Tel Aviv');
+    assert.equal((await search({ q: 'תל אב' })).places[0]?.name, 'תל אביב');
+    // Nothing: empty lists; one letter: nothing asked.
+    assert.deepEqual(await search({ q: 'qqxxzzww' }), { books: [], libraries: [], places: [], pins: [] });
+    assert.deepEqual(await search({ q: 'א' }), { books: [], libraries: [], places: [], pins: [] });
+    // Never: a library waiting for review (not even for the reader who added it), a removed or
+    // merged one, a book only there, a report waiting for review, a book on a home shelf.
+    for (const cookie of ['', `seferehov_session=${S.readerToken}`]) {
+      for (const q of ['Secret pending', 'Removed corner', 'Merged twin']) assert.deepEqual((await search({ q }, cookie)).libraries, [], q);
+      for (const q of ['Zebra secrets', 'Quokka waiting', 'Home shelf book']) assert.deepEqual((await search({ q }, cookie)).books, [], q);
+    }
+    const all = JSON.stringify(await search({ q: 'box' }));
+    assert.ok(!/SECR01|GONE01|MERG01/.test(all), all);
+    // "Search this area": the books on the shelves in the box; none in a box far away.
+    const area = await search({ bbox: '34.77,32.07,34.80,32.09' });
+    assert.ok(area.books.some((b) => b.id === Number(S.book)) && area.books.some((b) => b.title === 'Pale Blue Dot'));
+    assert.ok(!area.books.some((b) => b.title === 'Zebra secrets'));
+    assert.deepEqual((await search({ bbox: '2.3,48.8,2.4,48.9' })).books, []);
+    assert.deepEqual((await search({ q: 'sagan', bbox: '2.3,48.8,2.4,48.9' })).books, []);
+  } finally { await c.end(); }
+});
+
+const phone = async ({ signedIn = false } = {}) => {
+  const context = await browser.newContext({ locale: 'he-IL', serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  if (signedIn) await context.addCookies([{ name: 'seferehov_session', value: S.readerToken, url: base }]);
+  await context.addInitScript(() => { try { localStorage.setItem('seferehov:lang', 'he'); localStorage.setItem('seferehov:comicSeen', '1'); } catch { /* */ } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return { context, page, errors };
+};
+const sheetHeight = (page) => page.locator('.sheet').getAttribute('data-h');
+
+test('map search: typing a title suggests it; Enter lists the results in the sheet and lights up the libraries; a result opens its library; Back goes down step by step', { timeout: 60_000 }, async () => {
+  const { context, page, errors } = await phone();
+  await page.goto(`${base}/?at=32.08,34.78,13`);
+  const box = page.locator('.ms-input');
+  assert.equal(await box.getAttribute('placeholder'), 'חיפוש ספר, סופר, ספרייה או עיר');
+  await box.pressSequentially('אני הור', { delay: 30 });
+  await page.locator('.ms-sugg [role=option]').first().waitFor({ timeout: 10_000 });
+  assert.match(await page.locator('.ms-sugg').innerText(), /אני הורג/);
+  await box.press('Enter');
+  await page.locator('.sheet .ms-row').first().waitFor({ timeout: 10_000 });
+  assert.equal(await sheetHeight(page), 'half');
+  assert.match(await page.locator('.sheet').innerText(), /אני הורג[\s\S]*Test library/);
+  assert.ok(await page.locator('#map .pin.hit').count() >= 1, 'the library with the book is lit up');
+  assert.match(page.url(), /\/\?q=/);
+  await page.locator('.sheet .ms-row[data-book]').first().click();
+  await page.locator('.sheet .ls').waitFor({ timeout: 10_000 });
+  assert.match(await page.locator('.sheet .ls h2').innerText(), /Test library/);
+  assert.match(await page.locator('.sheet .ls-found').innerText(), /אני הורג/);
+  await page.goBack(); // the library → the results
+  await page.locator('.sheet .ms-row').first().waitFor();
+  await page.goBack(); // the results → the map
+  await page.waitForFunction("document.querySelector('.sheet')?.dataset.h === 'peek'");
+  assert.ok(new URL(page.url()).pathname === '/' && !new URL(page.url()).searchParams.has('q'), page.url());
+  assert.equal(await page.locator('#map .pin.hit').count(), 0, 'the search is cleared');
+  assert.equal(await box.inputValue(), '');
+  // The old search page's links open the map with the search filled in.
+  await page.goto(`${base}/search?q=${encodeURIComponent('אני הורג')}&km=5&at=32.08,34.78`);
+  await page.locator('.sheet .ms-row').first().waitFor({ timeout: 10_000 });
+  assert.equal(await box.inputValue(), 'אני הורג');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('one tap on a library pin opens it in the sheet; swiping up shows the whole library at /l/<code>; Back lowers, then closes', { timeout: 60_000 }, async () => {
+  const { context, page, errors } = await phone();
+  await page.goto(`${base}/?at=32.08,34.78,19`);
+  const pinEl = page.locator('.leaflet-marker-icon[title="Test library"]');
+  await pinEl.waitFor({ timeout: 10_000 });
+  assert.equal(await page.locator('.leaflet-popup').count(), 0);
+  await pinEl.click();
+  await page.locator('.sheet .ls').waitFor({ timeout: 10_000 });
+  assert.equal(await sheetHeight(page), 'half');
+  assert.equal(await page.locator('.leaflet-popup').count(), 0, 'no popup: one tap');
+  const text = await page.locator('.sheet .ls').innerText();
+  assert.match(text, /Test library/);
+  assert.match(text, /צילום מדף/);
+  assert.match(text, /ניווט/);
+  await page.locator('.ls-more-btn').click();
+  assert.match(await page.locator('.ls-more').innerText(), /עריכת|הספרייה איננה/);
+  // Up: drag the top of the sheet to the top of the screen.
+  const top = await page.locator('.sheet-top').boundingBox();
+  await page.mouse.move(top.x + top.width / 2, top.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(top.x + top.width / 2, 60, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForURL(`**/l/${S.code}`);
+  await page.locator('.sheet .page h1').waitFor({ timeout: 10_000 });
+  assert.equal(await sheetHeight(page), 'full');
+  await page.goBack();
+  await page.waitForFunction("document.querySelector('.sheet')?.dataset.h === 'half'");
+  assert.equal(new URL(page.url()).pathname, '/');
+  await page.goBack();
+  await page.waitForFunction("document.querySelector('.sheet')?.dataset.h === 'peek'");
+  // The keyboard: the handle raises the sheet, Escape lowers it.
+  await page.locator('.sheet-handle').focus();
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await sheetHeight(page), 'half');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction("document.querySelector('.sheet')?.dataset.h === 'peek'");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a long press on the map opens "add a library" at that point', { timeout: 60_000 }, async () => {
+  const { context, page, errors } = await phone({ signedIn: true });
+  await page.goto(`${base}/?at=31.5,35.1,16`); // nothing near
+  await page.locator('.sheet').waitFor();
+  await page.waitForTimeout(500);
+  await page.mouse.move(195, 330);
+  await page.mouse.down();
+  await page.waitForTimeout(900);
+  await page.mouse.up();
+  await page.waitForURL(/\/add\?at=31\.\d+,35\.\d+$/, { timeout: 10_000 });
+  const [lat, lon] = new URL(page.url()).searchParams.get('at').split(',').map(Number);
+  assert.ok(Math.abs(lat - 31.5) < 0.01 && Math.abs(lon - 35.1) < 0.01, page.url());
+  await page.locator('#gps').waitFor({ state: 'attached' });
+  assert.match(await page.locator('#gps').textContent(), /המקום שבחרתם במפה/);
+  await page.goBack();
+  await page.locator('.ms-input').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the menu is short: profile, tasks, top and help, offers, about, settings (and admin)', async () => {
+  const { context, page } = await phone({ signedIn: true });
+  await page.goto(`${base}/`);
+  await page.locator('.ms-menu').click();
+  const items = await page.locator('.menu li:not([hidden]) a').allInnerTexts();
+  assert.ok(items.length <= 6, items.join(' | '));
+  assert.ok(!items.some((x) => /חיפוש ספר|^\s*מפה/.test(x)), items.join(' | '));
+  await context.close();
 });

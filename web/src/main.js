@@ -5,7 +5,7 @@ import { toast, choose, esc } from './ui.js';
 import { whyText } from './outbox-ui.js';
 import { getMe } from './api.js';
 import './net.js';
-import { navigate, mapUnderneath, closeLayer, savedScroll, replaceUrl } from './nav.js';
+import { navigate, mapUnderneath, closeLayer, savedScroll, replaceUrl, takeArrival } from './nav.js';
 import { trackPageView } from './analytics.js';
 import { t, lang, applyLang } from './i18n.js';
 import mapView from './views/map.js';
@@ -31,7 +31,7 @@ import { initMenu } from './menu.js';
 import { initFrame, scrollToY } from './frame.js';
 import { todoCounts, queueCount, queueCountStale } from './todo.js';
 import './install.js';
-import searchView from './views/search.js';
+import searchView, { mapSearchUrl } from './views/search.js';
 import myBooksView, { addMyBooksView } from './views/my-books.js';
 import adminView from './views/admin.js';
 import duplicatesView from './views/duplicates.js';
@@ -93,7 +93,8 @@ async function render({ back = false } = {}) {
   maybeApply(); // a waiting update is applied between screens
   cleanup?.();
   cleanup = null;
-  const path = location.pathname.replace(/\/+$/, '') || '/';
+  // A step of the map's sheet (a library raised to full height is at /l/<code>) is the map.
+  const path = history.state?.step ? '/' : location.pathname.replace(/\/+$/, '') || '/';
   const [, view, params] = routes.map(([re, v]) => [re, v, path.match(re)]).find(([, , m]) => m) ?? [];
   document.body.classList.toggle('full', path === '/');
   // A screen does not wait long for the reader on a bad connection (getMe answers from the
@@ -141,7 +142,11 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   navigate(url.pathname + url.search + url.hash);
 });
-window.addEventListener('popstate', () => { if (!closeLayer()) render({ back: true }); });
+window.addEventListener('popstate', () => {
+  const to = takeArrival();
+  if (to) { history.replaceState(history.state, '', to); render({ back: true }); return; }
+  if (!closeLayer()) render({ back: true });
+});
 window.addEventListener('seferehov:navigate', () => render());
 
 const badge = document.getElementById('queue-badge');
@@ -244,5 +249,8 @@ if (inviteCode && location.pathname === '/') {
   rememberInvite(inviteCode);
   history.replaceState(null, '', `/invite/${encodeURIComponent(inviteCode)}`); // mapUnderneath() puts the map under it
 }
+// The search page was retired into the map (stage 1 of docs/UX_REDESIGN_PLAN.md): its links open
+// the map with the search filled in.
+if (location.pathname.replace(/\/+$/, '') === '/search') history.replaceState(null, '', mapSearchUrl(new URLSearchParams(location.search)));
 mapUnderneath();
 render();

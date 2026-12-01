@@ -40,7 +40,7 @@ export function plan(state, here, to, { replace = false } = {}) {
     const k = s.trail.lastIndexOf(to, top - 1);
     if (k >= 0 && s.depth - (top - k) >= 0) return { go: k - top };
   }
-  const { scroll, layer, ...rest } = s;
+  const { scroll, layer, step, ...rest } = s;
   if (replace || to === here) return { replace: { ...rest, trail: [...s.trail.slice(0, -1), to] }, url: to };
   return { push: { ...rest, depth: s.depth + 1, trail: [...s.trail, to].slice(-MAX_TRAIL) }, url: to };
 }
@@ -48,13 +48,18 @@ export function plan(state, here, to, { replace = false } = {}) {
 export function navigate(to, { replace = false } = {}) {
   // A picture viewer open over the screen goes with it. Its history step is reused: the new
   // screen takes its place, or a step back counts it.
-  const layer = dropLayer();
+  // The steps over this screen: picture viewers, the map's sheet.
+  const layers = dropLayer();
   const here = urlOf(location);
   const p = plan(history.state, here, to, { replace });
   // Remember where this screen was scrolled to, for coming back to it.
-  if (!p.replace && !layer) history.replaceState({ ...(stateFor(history.state, here) ?? { depth: 0, trail: [here] }), scroll: scrollPos() }, '');
-  if (p.go) { history.go(p.go - (layer ? 1 : 0)); return; } // popstate renders the screen
-  history[p.push && !layer ? 'pushState' : 'replaceState'](p.push ?? p.replace, '', p.url);
+  if (!p.replace && !layers) history.replaceState({ ...(stateFor(history.state, here) ?? { depth: 0, trail: [here] }), scroll: scrollPos() }, '');
+  if (p.go) { // popstate renders the screen
+    arriving = new URL(to, 'https://x').search ? to : null; // the map with a search (/?q=…): the step it lands on gets this address
+    history.go(p.go - layers);
+    return;
+  }
+  history[p.push && !layers ? 'pushState' : 'replaceState'](p.push ?? p.replace, '', p.url);
   window.dispatchEvent(new Event('seferehov:navigate'));
 }
 
@@ -76,27 +81,56 @@ export function mapUnderneath() {
 // Where to scroll after a back/forward step has drawn its screen (null: the top).
 export const savedScroll = () => history.state?.scroll ?? null;
 
+// Going back down to a screen with an address of its own (navigate('/?q=…') from a screen above
+// the map): main.js gives the entry it lands on this address before drawing it.
+let arriving = null;
+export function takeArrival() { const a = arriving; arriving = null; return a; }
+
 // A full-screen layer (the picture viewer) takes one history step, so back closes it.
 // Returns close(): call it to close the layer from a button.
+const layersIn = (state) => Number(state?.layer) || 0; // older entries have layer: true (one)
 export function backCloses(onClose) {
-  history.pushState({ ...history.state, layer: true }, '', location.href);
+  history.pushState({ ...history.state, layer: layersIn(history.state) + 1 }, '', location.href);
   layerClose = onClose;
   return () => { if (layerClose === onClose) history.back(); };
 }
 let layerClose = null;
-// popstate: true when it only closed a layer (the screen stays as it is).
+// popstate: true when it only closed a layer or moved between a screen's own steps (the screen
+// stays as it is).
 export function closeLayer() {
-  if (!layerClose) return false;
-  const f = layerClose;
-  layerClose = null;
-  f();
-  return true;
+  if (layerClose) {
+    const f = layerClose;
+    layerClose = null;
+    f();
+    return true;
+  }
+  if (stepsShow && (history.state?.step || location.pathname === '/')) { stepsShow(history.state?.step ?? null); return true; }
+  return false;
 }
-// Leaving the screen while a layer is open: close it. True when one was open.
+// Leaving the screen: close a layer that is open. Returns how many history entries the layers
+// and steps over the screen take (navigate() goes back past them, or takes the top one's place).
 function dropLayer() {
-  if (!layerClose || !history.state?.layer) { layerClose = null; return false; }
   const f = layerClose;
   layerClose = null;
-  f();
-  return true;
+  const n = layersIn(history.state);
+  if (f && n) f();
+  return n;
+}
+
+// A screen's own steps in history (the map's sheet: search results, a library, the sheet raised):
+// each one is an entry over the screen, so the phone's Back goes down one step at a time. The
+// screen draws them itself: onSteps(show) is called with the step of the entry Back or Forward
+// lands on (null: the screen with no step). An entry's step also lets the screen draw it again
+// when it is opened from history later (back from a book to the library it was opened from).
+let stepsShow = null;
+export function onSteps(show) {
+  stepsShow = show;
+  return () => { if (stepsShow === show) stepsShow = null; };
+}
+export const currentStep = () => history.state?.step ?? null;
+export function pushStep(step, url = urlOf(location)) {
+  history.pushState({ ...history.state, layer: layersIn(history.state) + 1, step }, '', url);
+}
+export function replaceStep(step, url = urlOf(location)) {
+  history.replaceState({ ...history.state, step }, '', url);
 }

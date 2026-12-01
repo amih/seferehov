@@ -61,3 +61,9 @@ test('the map on the map is not a new step', () => {
   b.go('/');
   assert.equal(b.steps(), 0);
 });
+
+test('a step of the map\'s sheet (a library at /l/<code>) is not carried into the next screen', () => {
+  const sheetStep = { depth: 0, trail: ['/'], layer: 2, step: { v: 'lib', code: 'ab12', h: 'full' } };
+  const p = plan(sheetStep, '/l/ab12', '/l/ab12/b/7');
+  assert.deepEqual(p.push, { depth: 1, trail: ['/', '/l/ab12/b/7'] });
+});
