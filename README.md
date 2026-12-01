@@ -68,11 +68,13 @@ Push to the home server, not to GitHub: `git push tv master`. The server's git r
 streams back to your terminal:
 
 1. secrets scan (gitleaks, only the commits this push adds), 2. `npm ci` (cached; only when
-`package-lock.json` changes), 3. lint, 4. unit tests with coverage (c8), 5. every migration on an
-empty Postgres+PostGIS (a throwaway Docker container), and a second run that must apply none,
-6. the build, 7. the end-to-end run, 8. the coverage report: totals against
-`deploy/ci/coverage-baseline.json` (may only go up), the 10 weakest files, and how many of the
-changed lines the tests run.
+`package-lock.json` changes), 3. lint, 4. every migration on an empty Postgres+PostGIS (a
+throwaway Docker container), and a second run that must apply none, 5. unit tests with coverage
+(c8), the database tests among them in that container, 6. the build, 7. the end-to-end run, also
+under c8 (the server it starts writes its coverage when the test stops it), 8. the coverage
+report: unit and end-to-end totals together against `deploy/ci/coverage-baseline.json` (may only
+go up), the unit tests' own totals, the 10 weakest files, and how many of the changed lines the
+tests run.
 
 A failure rejects the push (nothing changes on the server or on GitHub) and prints what failed;
 an e-mail goes out too if `~/.config/seferehov-ci/config` on the server names an SMTP settings file.
@@ -86,7 +88,16 @@ Full logs: `~/ci-logs/<sha>.log` on the server (the last 50).
   after the full `npm test` runs locally).
 - **Deploy** (`deploy/deploy.sh`) only builds a commit that is the tip of a branch on `tv` (it
   passed) or that passed locally (`.git/tested-commits`); otherwise it runs `npm test` first.
-- **Coverage locally**: `npm run test:coverage`. When coverage went up, raise the baseline:
+- **Database tests** (`server/test/*-db.test.js`): routes through `app.inject()` and queries
+  against a real Postgres+PostGIS. Each test file makes its own database (`server/test/helpers/db.js`)
+  in the server `TEST_DATABASE_URL` names; `npm run test:unit` starts a throwaway Docker container
+  for them when it is not set (`deploy/ci/with-test-db.sh`; no Docker: they are skipped and say
+  so). Nothing outside is asked: the vision model is a stand-in on a local port
+  (`helpers/fake-model.js`), the catalogues, Google sign-in and SMTP are answered in the test
+  process, and every other outside request fails.
+- **Coverage locally**: `npm run test:coverage` (Docker and Chromium: unit tests, build, end to
+  end, then the report, as the gate counts it); `npm run test:coverage -- --unit` for the unit
+  tests alone. When coverage went up, raise the baseline:
   `node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json --update`.
 - GitHub Actions (`.github/workflows/test.yml`) still runs the same tests on GitHub after each push.
 

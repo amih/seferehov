@@ -8,13 +8,17 @@
 #   1. secrets scan   gitleaks over the commits this push adds (skipped with a note if absent)
 #   2. install        node_modules from a cache, rebuilt only when package-lock.json changes
 #   3. lint           npm run lint
-#   4. unit tests     server/test/*.test.js under c8, with line/branch/function coverage
-#   5. migrations     every migration on an empty Postgres+PostGIS, then a second run that
+#   4. migrations     every migration on an empty Postgres+PostGIS, then a second run that
 #                     must apply nothing
+#   5. unit tests     server/test/*.test.js under c8, with line/branch/function coverage; the
+#                     database tests (*-db.test.js) each make their own database in that
+#                     Postgres (server/test/helpers/db.js)
 #   6. build          npm run build (the phone app)
-#   7. end to end     test/e2e.test.js against the same throwaway database
-#   8. coverage       totals against deploy/ci/coverage-baseline.json (may only go up), the
-#                     weakest files, and how many of the pushed changed lines the tests run
+#   7. end to end     test/e2e.test.js against the database from step 4, also under c8: the
+#                     server it starts writes its coverage when it stops, added to step 5's
+#   8. coverage       totals (unit + end to end) against deploy/ci/coverage-baseline.json (may
+#                     only go up), the unit tests' own totals, the weakest files, and how many
+#                     of the pushed changed lines the tests run
 #
 # Optional settings (environment), set by the hook:
 #   CI_GIT_DIR        the git repo holding the pushed commits (for the secrets scan and diff)
@@ -110,12 +114,7 @@ step "install" install
 
 step "lint" npm run lint
 
-# 4. Unit tests with coverage of every file in server/src (files no test loads count as 0%).
-step "unit tests" npx c8 --all --src server/src --include 'server/src/**' \
-  --reporter=lcovonly --reporter=text-summary --reporter=json-summary --report-dir coverage \
-  npm -w server test
-
-# 5. A throwaway Postgres+PostGIS (the image production uses), on a random local port.
+# 4. A throwaway Postgres+PostGIS (the image production uses), on a random local port.
 dbup() {
   container="seferehov-ci-$$"
   docker run -d --rm --name "$container" -e POSTGRES_DB=seferehov -e POSTGRES_USER=seferehov \
@@ -141,12 +140,22 @@ migrations() {
 dbup_and_migrate() { dbup && migrations; }
 step "migrations" dbup_and_migrate
 
+# 5. Unit tests with coverage of every file in server/src (files no test loads count as 0%).
+#    The database tests make their own databases in the container from step 4.
+c8opts=(--all --src server/src --include 'server/src/**' --reporter=lcovonly --reporter=text-summary
+  --reporter=json-summary --report-dir coverage)
+unit() { npx c8 "${c8opts[@]}" npm -w server test && cp coverage/lcov.info coverage/unit-lcov.info; }
+step "unit tests" unit
+
 step "build" npm run build
 
-# 7. End to end on the database from step 5 (already migrated; the test seeds it).
-step "end to end" node --test test/e2e.test.js
+# 7. End to end on the database from step 4 (already migrated; the test seeds it). Under c8
+#    too, without clearing step 5's data: the server the test starts inherits NODE_V8_COVERAGE
+#    and writes its coverage when the test stops it (SIGTERM, src/index.js), so the report
+#    counts the server code the end-to-end run reached as well.
+step "end to end" npx c8 --clean=false "${c8opts[@]}" node --test test/e2e.test.js
 
-step "coverage" node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json "$root/ci-changes.diff"
+step "coverage" node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json "$root/ci-changes.diff" --unit coverage/unit-lcov.info
 sed -n '/^Coverage/,$p' "$log" | sed 's/^/  /'
 
 printf '\nAll checks passed in %ss.\n' $((SECONDS - t0))

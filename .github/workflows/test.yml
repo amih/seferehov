@@ -1,4 +1,4 @@
-# Every push and pull request: lint, unit tests, the web build, and the end-to-end run
+# Every push and pull request: lint, unit tests (with the database tests), the web build, and the end-to-end run
 # (a fresh database, the real server, every screen in headless Chromium). See test/e2e.test.js.
 name: test
 on:
@@ -27,6 +27,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:unit
+        env:
+          TEST_DATABASE_URL: postgres://seferehov:seferehov@127.0.0.1:5432/seferehov # the database tests make their own databases here
       - run: npm run build
       - run: npm run test:e2e
         env:

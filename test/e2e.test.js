@@ -138,7 +138,8 @@ before(async () => {
 
 after(async () => {
   await browser?.close();
-  server?.kill();
+  // SIGTERM: the server exits cleanly (and writes its coverage when NODE_V8_COVERAGE is set).
+  if (server && server.exitCode == null) await new Promise((r) => { server.once('exit', r); server.kill(); });
   if (container) { try { execFileSync('docker', ['stop', container], { stdio: 'ignore' }); } catch { /* gone */ } }
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 });

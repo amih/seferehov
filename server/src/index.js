@@ -143,3 +143,13 @@ startIndexNow(app.log);
 startBusyWatch(app.log);
 startGuard(app.log);
 startNewUserMailer(app.log);
+
+// A clean exit on SIGTERM/SIGINT (systemd stop, Ctrl-C, the end-to-end test): open requests
+// finish, then the process exits normally, which also writes NODE_V8_COVERAGE when it is set
+// (the test gate counts the server code the end-to-end run reaches). A stuck close ends in 5 s.
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, () => {
+    setTimeout(() => process.exit(0), 5000).unref();
+    app.close().catch(() => {}).finally(() => process.exit(0));
+  });
+}
