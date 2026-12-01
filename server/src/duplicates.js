@@ -28,6 +28,20 @@ const BOOK_SQL = `
     FROM books b WHERE b.id = ANY($1)`;
 
 // Moves everything of `drop` onto `keep`, fills what keep lacks, and deletes drop.
+const PICS = 3;
+// Spine cut-outs (scan items) and cover photos of the books, from library reports and home books.
+const PICS_SQL = `
+  SELECT book_id, kind, path FROM (
+    SELECT s.book_id, 'spine' AS kind, i.crop_path AS path, i.created_at AS at, false AS home
+      FROM scan_items i JOIN sightings s ON s.id = i.sighting_id WHERE s.book_id = ANY($1) AND i.crop_path IS NOT NULL
+    UNION ALL SELECT m.book_id, 'spine', i.crop_path, i.created_at, true
+      FROM scan_items i JOIN my_books m ON m.id = i.my_book_id WHERE m.book_id = ANY($1) AND i.crop_path IS NOT NULL
+    UNION ALL SELECT s.book_id, 'cover', p.path, s.created_at, false
+      FROM sightings s JOIN photos p ON p.id = s.photo_id WHERE s.book_id = ANY($1)
+    UNION ALL SELECT m.book_id, 'cover', p.path, m.created_at, true
+      FROM my_books m JOIN photos p ON p.id = m.photo_id WHERE m.book_id = ANY($1)
+  ) x WHERE $2 OR NOT home ORDER BY at DESC`;
+
 export async function mergeBooks(keepId, dropId) {
   await tx(async (db) => {
     const [keep, drop] = await Promise.all([keepId, dropId].map(async (id) => (await db.query('SELECT * FROM books WHERE id = $1 FOR UPDATE', [id])).rows[0]));
@@ -116,10 +130,19 @@ export default async function duplicateRoutes(app) {
   const trusted = { preHandler: requireUser(2) };
 
   // The candidates come from the daily job (jobs.js); pairs since decided are left out.
-  app.get('/api/duplicates', trusted, async () => {
+  app.get('/api/duplicates', trusted, async (req) => {
     const pairs = await many(`SELECT a, b, why FROM dupe_candidates d WHERE kind = 'book'
       AND NOT EXISTS (SELECT 1 FROM book_not_dupes n WHERE n.a = d.a AND n.b = d.b) ORDER BY a DESC LIMIT 30`);
-    const books = new Map((await many(BOOK_SQL, [[...new Set(pairs.flatMap((p) => [p.a, p.b]))]])).map((b) => [b.id, b]));
+    const ids = [...new Set(pairs.flatMap((p) => [p.a, p.b]))];
+    const books = new Map((await many(BOOK_SQL, [ids])).map((b) => [b.id, b]));
+    // What each book looked like (Ami, 1 Dec 2026: the pairs were text only): up to PICS spine
+    // cut-outs and cover photos per book, newest first. From home shelves only for admins.
+    for (const r of await many(PICS_SQL, [ids, req.user.trust_level >= 3])) {
+      const b = books.get(r.book_id);
+      if (!b) continue;
+      const list = (b[r.kind === 'spine' ? 'spines' : 'covers'] ??= []);
+      if (list.length < PICS) list.push(`/uploads/${r.path}`);
+    }
     return { pairs: pairs.map((p) => ({ why: p.why, a: books.get(p.a), b: books.get(p.b) })).filter((p) => p.a && p.b) };
   });
 

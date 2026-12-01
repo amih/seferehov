@@ -26,6 +26,12 @@ export default async function duplicatesView(root) {
         <button class="btn primary small" data-keep="${b.id}" data-drop="${other.id}">✓ ${t('dup.keep')}</button>
         ${b.authors?.length ? `<button class="link small" data-swap="${b.id}">⇄ ${t('dup.swap')}</button>` : ''}
       </div>`;
+    // Each book's spine cut-outs, as wide as the screen, and its cover photos.
+    const pics = (b) => (b.spines?.length || b.covers?.length ? `
+      <div class="dup-pics"><p class="small"><b dir="auto">${esc(b.title)}</b></p>
+        ${(b.spines ?? []).map((u) => `<a class="dup-spine" href="${esc(u)}" target="_blank"><img src="${esc(u)}" alt="" loading="lazy"></a>`).join('')}
+        ${b.covers?.length ? `<div class="dup-covers">${b.covers.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
+      </div>` : `<p class="muted small"><b dir="auto">${esc(b.title)}</b>: ${t('dup.no_pics')}</p>`);
     root.innerHTML = `
     <section class="page">
       ${todoTabs('duplicates')}
@@ -35,6 +41,7 @@ export default async function duplicatesView(root) {
         <div class="dup-pair">
           <p class="small"><b>${t(`dup.why_${p.why}`)}</b></p>
           <div class="dup-row">${card(p.a, p.b)}${card(p.b, p.a)}</div>
+          ${pics(p.a)}${pics(p.b)}
           <p><button class="btn small" data-a="${p.a.id}" data-b="${p.b.id}">${t('dup.different')}</button></p>
         </div>`).join('') : `<p class="note">${t('dup.none')}</p>`}
     </section>`;

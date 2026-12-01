@@ -392,6 +392,13 @@ button.big-btn { font: inherit; text-align: start; width: 100%; }
 .dup-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dup-book { display: flex; flex-direction: column; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-width: 0; overflow-wrap: anywhere; }
 .dup-book img, .dup-book .nocover { width: 64px; height: 90px; object-fit: cover; border-radius: 4px; display: flex; align-items: center; justify-content: center; background: var(--line); font-size: 1.8rem; }
+.dup-pics { margin-top: 10px; }
+.dup-pics p { margin: 0 0 4px; }
+.dup-spine { display: block; line-height: 0; margin-bottom: 6px; }
+.dup-spine img { width: 100%; height: auto; border-radius: 4px; background: var(--line); }
+.dup-covers { display: flex; flex-wrap: wrap; gap: 8px; }
+.dup-covers img { height: 160px; width: auto; max-width: 100%; object-fit: contain; border-radius: 4px; background: var(--line); }
+@media (max-width: 700px) { .dup-spine { width: 100vw; margin-inline: calc(50% - 50vw); } .dup-spine img { border-radius: 0; } }
 .pager { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 10px; }
 .pager button[disabled] { visibility: hidden; }
 .wiz-steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 14px; counter-reset: wiz; }
