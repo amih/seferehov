@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily check: send the two-weekly double-check reminder when due
+
+[Timer]
+OnCalendar=*-*-* 09:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

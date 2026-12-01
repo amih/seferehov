@@ -1,0 +1,12 @@
+# Copy to /etc/systemd/system/ and set User/paths (see README). E-mails the admins every two weeks while
+# FAST_READER_SHADOW=1 (every settled spine also read by the big model), with the fast reader's numbers.
+[Unit]
+Description=Seferehov: reminder that the ScoutReader 2 double check is still at 100%
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=APP_USER
+WorkingDirectory=APP_DIR/server
+ExecStart=/usr/bin/env node --env-file=../.env scripts/shadow-reminder.js
+Nice=10
