@@ -7,7 +7,7 @@
 // GPU: the card has room for one of the two models, so the small one reads all cut-outs of a scan's photos in
 // one lease of the GPU queue (one model swap per scan, not per spine). Then the big model reads the rest.
 // It settles a spine when the catalogue knows its reading (closeToRead). Every cut-out is logged (fast_reads, fast_read_batches) to check later that it really helps:
-// server/scripts/fast-reads-report.js. A sample of settled spines (FAST_READER_SHADOW, 20%) is read by the big
+// server/scripts/fast-reads-report.js. A sample of settled spines (FAST_READER_SHADOW, default 20%; production 100% since 1 Dec 2026) is read by the big
 // model anyway, and its reading kept, so the two can be compared on real scans.
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
