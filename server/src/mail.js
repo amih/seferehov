@@ -21,14 +21,31 @@ export async function logMail({ kind, to, subject, ok, error = null, userId = nu
     .catch((err) => (log ?? console).warn?.({ err }, 'mail_log write failed'));
 }
 
-export async function sendMail({ to, subject, text, replyTo, kind = 'other', userId = null }, log) {
+// Every e-mail also goes as HTML made from its text (Ami, 1 Dec 2026): an iPhone shows a plain-text
+// Hebrew e-mail left to right and left-aligned. The HTML is right to left when the text is mostly
+// Hebrew, each paragraph finds its own direction (dir="auto": an English line stays left to right),
+// links can be tapped, and the letters are larger. The text stays as the plain-text part.
+const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export function textToHtml(text) {
+  const t = String(text ?? '');
+  const he = (t.match(/[\u0590-\u05FF]/g) ?? []).length, latin = (t.match(/[A-Za-z]/g) ?? []).length;
+  const rtl = he > latin;
+  const link = (s) => escHtml(s).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]]/g, (u) => `<a href="${u}" style="color:#1a5fb4" dir="ltr">${u}</a>`);
+  const paras = t.trim().split(/\n\s*\n/).map((p) => `<p dir="auto" style="margin:0 0 14px">${p.split('\n').map(link).join('<br>')}</p>`).join('\n');
+  return `<!DOCTYPE html><html${rtl ? ' lang="he" dir="rtl"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
+    `<body style="margin:0;padding:0;background:#ffffff"><div${rtl ? ' dir="rtl"' : ''} style="max-width:640px;margin:0 auto;padding:16px;` +
+    `font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:17px;line-height:1.55;color:#222;text-align:${rtl ? 'right' : 'left'}">` +
+    `${paras}</div></body></html>`;
+}
+
+export async function sendMail({ to, subject, text, html, replyTo, kind = 'other', userId = null }, log) {
   if (!transport) {
     log.info({ to, subject }, `mail (SMTP not configured):\n${text}`);
     await logMail({ kind, to, subject, ok: true, error: 'no SMTP: printed to the log', userId }, log);
     return;
   }
   try {
-    await transport.sendMail({ from: config.smtp.from, to, subject, text, ...(replyTo ? { replyTo } : {}) });
+    await transport.sendMail({ from: config.smtp.from, to, subject, text, html: html ?? textToHtml(text), ...(replyTo ? { replyTo } : {}) });
   } catch (err) {
     await logMail({ kind, to, subject, ok: false, error: err.message, userId }, log);
     throw err;
