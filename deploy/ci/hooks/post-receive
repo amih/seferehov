@@ -1,50 +1,10 @@
 #!/usr/bin/env bash
-# After a push the test gate (pre-receive) accepted: send the same branches on to GitHub.
-# The GitHub remote is called "github" in the server's bare repo (deploy/ci/install.sh sets it
-# up, with a deploy key that can write to this one repository only).
-# Deleting a branch here does not delete it on GitHub.
-# If GitHub refuses (e.g. someone pushed there directly and the histories differ), the commit
-# stays on the server, the pusher sees why, and an e-mail goes out if one is set up.
-# Then the commit gets a green status on GitHub ("tests (home server)", with the counts and the
-# coverage from its log), so GitHub shows that it passed (SFR-GH-05, #79). Needs STATUS_TOKEN in
-# the config: a fine-grained token for amih/seferehov only, with "Commit statuses: write".
-set -uo pipefail
-zero=0000000000000000000000000000000000000000
-conf="$HOME/.config/seferehov-ci/config"
-[[ -f "$conf" ]] && { set -a; source "$conf"; set +a; }
-# What the test log says, in one line of at most 140 characters.
-summary() {
-  local log="$HOME/ci-logs/$1.log" unit e2e lines
-  [[ -f "$log" ]] || { echo "Passed the tests on the home server"; return; }
-  unit="$(grep -m1 '^# pass ' "$log" | awk '{print $3}')"
-  e2e="$(grep '^# pass ' "$log" | sed -n 2p | awk '{print $3}')"
-  lines="$(grep -m1 -E '^  lines +[0-9.]+%' "$log" | awk '{print $2}')"
-  echo "${unit:-?} unit + ${e2e:-?} end-to-end tests passed${lines:+ · $lines of lines run}" | cut -c1-140
-}
-status_to_github() {
-  [[ -n "${STATUS_TOKEN:-}" ]] || return 0
-  local body
-  body="$(printf '{"state":"success","context":"tests (home server)","description":"%s"}' "$(summary "$1")")"
-  if curl -fsS -o /dev/null -X POST -H "Authorization: Bearer $STATUS_TOKEN" -H "Accept: application/vnd.github+json" \
-       "https://api.github.com/repos/${STATUS_REPO:-amih/seferehov}/statuses/$1" -d "$body"; then
-    echo "GitHub shows ${1:0:7} as tested: $(summary "$1")"
-  else
-    echo "WARNING: the test status for ${1:0:7} did not reach GitHub (the commit is there)." >&2
-  fi
-}
-
-while read -r _old new ref; do
-  [[ "$new" == "$zero" || "$ref" != refs/heads/* ]] && continue
-  if out="$(git push github "$new:$ref" 2>&1)"; then
-    echo "Sent to GitHub: ${new:0:7} -> ${ref#refs/heads/}"
-    status_to_github "$new"
-  else
-    echo "$out"
-    echo "WARNING: GitHub did not take ${new:0:7} (${ref#refs/heads/}). It passed and is on the server; push it there by hand." >&2
-    if [[ -n "${MAIL_ENV:-}" && -f "${MAIL_ENV}" ]]; then
-      printf '%s\n' "$out" > "/tmp/seferehov-ci-github-$$.log"
-      node "$(dirname "$0")/ci-mail.mjs" "Seferehov: GitHub refused ${new:0:7} (${ref#refs/heads/})" "/tmp/seferehov-ci-github-$$.log" >/dev/null 2>&1
-      rm -f "/tmp/seferehov-ci-github-$$.log"
-    fi
-  fi
-done
+# After a push the test gate (pre-receive) accepted: the branches that passed go on to GitHub,
+# each marked there as tested (sync-github.sh, which cron also runs every 5 minutes). The GitHub
+# remote is called "github" in the server's bare repo (deploy/ci/install.sh sets it up, with a
+# deploy key that can write to this one repository only). If GitHub refuses (e.g. someone pushed
+# there directly and the histories differ), the commit stays on the server, the pusher sees why,
+# and an e-mail goes out if one is set up.
+trap '' PIPE
+cat > /dev/null    # the pushed refs: sync-github.sh compares every branch instead
+exec "$(dirname "$0")/sync-github.sh" --mail

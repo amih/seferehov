@@ -68,6 +68,8 @@ fi
 echo "server side ready: ~/git/seferehov.git"
 REMOTE
 
-scp -q deploy/ci/hooks/pre-receive deploy/ci/hooks/post-receive deploy/ci/hooks/ci-mail.mjs "$host:git/seferehov.git/hooks/"
-ssh "$host" 'chmod +x ~/git/seferehov.git/hooks/pre-receive ~/git/seferehov.git/hooks/post-receive'
+scp -q deploy/ci/hooks/pre-receive deploy/ci/hooks/post-receive deploy/ci/hooks/sync-github.sh deploy/ci/hooks/ci-mail.mjs "$host:git/seferehov.git/hooks/"
+ssh "$host" 'chmod +x ~/git/seferehov.git/hooks/pre-receive ~/git/seferehov.git/hooks/post-receive ~/git/seferehov.git/hooks/sync-github.sh'
+# Every 5 minutes: branches that passed but did not reach GitHub (a push whose connection broke).
+ssh "$host" '(crontab -l 2>/dev/null | grep -v seferehov-ci-sync; echo "*/5 * * * * $HOME/git/seferehov.git/hooks/sync-github.sh >> $HOME/ci-logs/sync.log 2>&1 # seferehov-ci-sync") | crontab -'
 echo "hooks installed. Laptop remote: git remote add tv $host:git/seferehov.git"

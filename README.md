@@ -120,7 +120,8 @@ an e-mail goes out too if `~/.config/seferehov-ci/config` on the server names an
 When everything passes (about 3 minutes), the server pushes the commit to GitHub itself, and
 marks it there with a green status, "tests (home server)", with the test counts and the coverage
 (if `STATUS_TOKEN` is set in that config: a fine-grained token for this repository only, with
-"Commit statuses: read and write").
+"Commit statuses: read and write"). `deploy/ci/hooks/sync-github.sh` does this, after each push
+and every 5 minutes from cron, so a tested branch reaches GitHub even when the push's connection broke.
 Full logs: `~/ci-logs/<sha>.log` on the server (the last 50).
 
 - **Set up**: `deploy/ci/install.sh` (from the laptop; steps by hand are listed at its top), then
