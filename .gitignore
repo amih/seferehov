@@ -10,3 +10,4 @@ __pycache__/
 server/scan-trace/
 spines/models/
 coverage/
+demo/data/

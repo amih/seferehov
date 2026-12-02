@@ -52,6 +52,20 @@ Every catalogue search is logged (`lookups`, `lookup_calls`; summaries in the vi
 | API | Node 22, Fastify 5, sharp (photos are re-encoded, which removes EXIF/GPS metadata) |
 | DB | PostgreSQL 16 + PostGIS (Docker) |
 
+## Try it in 5 minutes (no graphics card)
+
+```bash
+npm install
+npm run demo        # needs Docker and Node 22
+```
+
+A database of its own, sample street libraries in Tel Aviv with about 30 books (spine pictures
+drawn by the script), and the app on http://localhost:3870, with nothing outside asked: no
+vision model, OCR, catalogues or mail. It prints a sign-in link for an admin account. Browse the
+map, search ("Dracula", "ביאליק"), open a library and a book, and approve a read shelf photo in
+the queue. Reading new photos needs the models (see Production). `npm run demo -- --fresh` starts
+again from empty; `demo/run.mjs` explains each step.
+
 ## Run locally
 
 ```bash

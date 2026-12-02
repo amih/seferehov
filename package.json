@@ -12,6 +12,7 @@
     "seed:osm": "npm -w server run seed:osm",
     "dev:server": "npm -w server run dev",
     "dev:web": "npm -w web run dev",
+    "demo": "node demo/run.mjs",
     "build": "npm -w web run build",
     "lint": "eslint .",
     "hooks": "git config core.hooksPath .githooks",
