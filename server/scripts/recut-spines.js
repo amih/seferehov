@@ -16,6 +16,9 @@
 //   node --env-file=../.env scripts/recut-spines.js [--out DIR] [--limit N] [--since DATE] [--before DATE]
 //     without --apply (default): nothing written; DIR/index.html shows old and new side by side
 //   ... --apply: written. Waits while a scan is queued or being read.
+//   ... --revert ID,ID: those items back to their cut-out from before.
+// Without the title read on the new cut-out, its colours must match the old one's (else it may be
+// the next book: the old outline was off); 2 of the first 109 were (items 317, 373, 2 Dec 2026).
 import { mkdir, readFile, writeFile, copyFile, access } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 import sharp from 'sharp';
@@ -31,8 +34,19 @@ const APPLY = process.argv.includes('--apply');
 const OUT = arg('--out', 'recut-gallery');
 const LIMIT = Number(arg('--limit')) || 100_000;
 const SINCE = arg('--since', '2000-01-01'), BEFORE = arg('--before', '2100-01-01');
-const MIN_IOU = 0.5, MIN_LENGTH = 0.75, OCR_SURE = 0.5, OCR_MARGIN = 0.2, LIKE_MARGIN = 0.1;
+const MIN_IOU = 0.5, MIN_LENGTH = 0.75, OCR_SURE = 0.35, OCR_MARGIN = 0.2, LIKE_MARGIN = 0.1, SAME_COLOURS = 0.4;
 const BAD_ANSWERS = ['trim', 'angle', 'cut_off'];
+
+// --revert 317,373: back to the cut-out from before (spot.prev); a later run may cut them again.
+if (arg('--revert')) {
+  const ids = arg('--revert').split(',').map(Number);
+  const r = await q(`UPDATE scan_items SET crop_path = spot->'prev'->>'crop', crop_shape = spot->'prev'->'crop_shape',
+                       spot = (spot->'prev') - 'crop' - 'crop_shape' - 'turned'
+                     WHERE id = ANY($1) AND spot ? 'recut' AND spot->'prev' ? 'crop'`, [ids]);
+  console.log(`put back: ${r.rowCount} of ${ids.length}`);
+  await pool.end();
+  process.exit(0);
+}
 
 const frameOf = (path) => path?.match(/scan-[0-9a-f]{8}-(\d+)/)?.[1] ?? null;
 
@@ -65,6 +79,20 @@ async function looks(a, b) {
   return num / Math.sqrt(dp * dr || 1);
 }
 
+// How much the colours of two cut-outs overlap (0..1, the same either way up). On the first 109
+// cut again (2 Dec 2026) the two that were the next book scored 0.09 and 0.18; right ones 0.23
+// and up, all that were matched without the title read 0.37 and up.
+async function colours(a, b) {
+  const hist = async (x) => {
+    const data = await sharp(x).resize(200, 40, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+    const h = new Float64Array(64);
+    for (let i = 0; i < data.length; i += 3) h[(data[i] >> 6) * 16 + (data[i + 1] >> 6) * 4 + (data[i + 2] >> 6)]++;
+    return h.map((v) => v / (data.length / 3));
+  };
+  const [p, r] = await Promise.all([hist(a), hist(b)]);
+  return Math.round(p.reduce((s, v, i) => s + Math.min(v, r[i]), 0) * 100) / 100;
+}
+
 // Which way up the new cut-out reads: 270 or 90 (it comes with the spine's length vertical).
 async function turn(img, oldCrop, title) {
   const ways = await Promise.all([270, 90].map(async (angle) => {
@@ -87,7 +115,7 @@ const stamp = Date.now().toString(36);
 const month = new Date().toISOString().slice(0, 7);
 await mkdir(join(OUT, 'img'), { recursive: true });
 const rows = [];
-const n = { photos: 0, no_photo: 0, cutter_down: 0, recut: 0, no_match: 0, unsure: 0, worse: 0 };
+const n = { photos: 0, no_photo: 0, cutter_down: 0, recut: 0, no_match: 0, unsure: 0, other_book: 0, worse: 0 };
 let done = 0;
 for (const [key, list] of wantedFrames) {
   if (done >= LIMIT) break;
@@ -121,6 +149,10 @@ for (const [key, list] of wantedFrames) {
     const t = await turn(img, oldCrop, it.title);
     if (t.angle == null) { n.unsure++; rows.push({ it, verdict: `not sure which way up the new cut-out reads: kept (${JSON.stringify(t.ways)})` }); continue; }
     const crop = await fullCutout(img, t.angle);
+    // Without the title read on it, the new rectangle may be the next book (the old outline was off).
+    const same = oldCrop ? await colours(oldCrop, crop).catch(() => 0) : 0;
+    t.colours = same;
+    if (t.by !== 'title read' && same < SAME_COLOURS) { n.other_book++; rows.push({ it, verdict: `maybe the next book (colours ${same}, title not read): kept` }); continue; }
     const shape = await cropShape(crop);
     const worse = shape.blank >= BAD_BLANK || shape.ratio < WIDE_CROP;
     const name = `${it.id}-new.jpg`;
@@ -152,7 +184,7 @@ img{display:block;max-width:100%;max-height:140px;background:#222;margin:4px 0}.
 ${rows.map((r) => `<figure><b dir="auto">${esc(r.it.title)}</b> <span class="k">item ${r.it.id} · ${esc(r.it.decision ?? 'waiting')}${r.it.answer ? ` · tagged ${esc(r.it.answer)}` : ''}
  · old: ${r.it.spot?.by ? esc(r.it.spot.by) : 'vision model'}, blank ${r.it.crop_shape?.blank ?? '?'}, ratio ${r.it.crop_shape?.ratio ?? '?'}</span>
 <div class="k">before</div><img src="img/${esc(oldName(r.it))}" alt="">
-${r.name ? `<div class="k">after · IoU ${r.iou} · cutter ${r.conf} · turned ${r.turn.angle}° (${esc(r.turn.by)}: ${esc(JSON.stringify(r.turn.ways))}) · blank ${r.shape.blank}, ratio ${r.shape.ratio}</div><img src="img/${esc(r.name)}" alt="">` : ''}
+${r.name ? `<div class="k">after · IoU ${r.iou} · cutter ${r.conf} · colours ${r.turn.colours} · turned ${r.turn.angle}° (${esc(r.turn.by)}: ${esc(JSON.stringify(r.turn.ways))}) · blank ${r.shape.blank}, ratio ${r.shape.ratio}</div><img src="img/${esc(r.name)}" alt="">` : ''}
 <div class="${/kept/.test(r.verdict) ? 'bad' : ''}">${esc(r.verdict)}</div></figure>`).join('\n')}`;
 await writeFile(join(OUT, 'index.html'), html);
 console.log(`gallery: ${join(OUT, 'index.html')}`);
