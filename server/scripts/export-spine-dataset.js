@@ -1,13 +1,13 @@
-// Exports one reader's approved spine cut-outs as a dataset (Ami, 2 Dec 2026: "publish the spines
-// from my own photos"; issue #81). Only the given reader's own photos: other readers' spines need
-// their consent first.
+// Exports approved spine cut-outs as a dataset (Ami, 2 Dec 2026: "publish the spines from my own
+// photos"; issue #81; v2 adds two readers who agreed). Only the photos of readers who agreed: ask
+// each reader before adding them.
 // For each approved spine: the cut-out as the app shows it (turned level, no metadata), the book it
 // was approved as (title, authors, ISBN, language), what the models read on it, whether a person
 // or the auto-approve rule approved it, and where it was photographed only as "street library" or
 // "home" (no place, no coordinates, no date finer than the month).
 // Left out: cut-outs the app itself hides (short and wide, or mostly blank), and any the admin
 // tagged as cut wrongly in /admin/spine-check.
-//   node --env-file=../.env scripts/export-spine-dataset.js --user 1 --out DIR [--test key.json]
+//   node --env-file=../.env scripts/export-spine-dataset.js --users 1,2,8 --out DIR [--test key.json]
 //     --test: a lab key ({key: {itemId: ...}}); those spines get split "test", the rest "train".
 // Writes DIR/images/<id>.webp, DIR/metadata.jsonl (Hugging Face "imagefolder" layout) and prints counts.
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
@@ -18,9 +18,9 @@ import { many, pool } from '../src/db.js';
 import { CROP_SHOWN_SQL } from '../src/confidence.js';
 
 const arg = (k, d = null) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
-const USER = Number(arg('--user'));
+const USERS = String(arg('--users', '')).split(',').map(Number).filter(Boolean);
 const OUT = arg('--out');
-if (!USER || !OUT) { console.error('usage: --user ID --out DIR [--test key.json]'); process.exit(2); }
+if (!USERS.length || !OUT) { console.error('usage: --users ID,ID --out DIR [--test key.json]'); process.exit(2); }
 const testFile = arg('--test');
 const test = new Set(testFile ? Object.keys(JSON.parse(await readFile(testFile, 'utf8')).key ?? {}) : []);
 const BAD_ANSWERS = ['trim', 'angle', 'cut_off', 'pile']; // the tags /admin/spine-check gives a wrong cut
@@ -32,10 +32,10 @@ const rows = await many(`
     FROM scan_items i
     JOIN scans s ON s.id = i.scan_id
     JOIN books b ON b.id = i.book_id
-   WHERE s.user_id = $1 AND i.decision = 'approved' AND i.crop_path IS NOT NULL
+   WHERE s.user_id = ANY($1) AND i.decision = 'approved' AND i.crop_path IS NOT NULL
      AND ${CROP_SHOWN_SQL}
      AND NOT EXISTS (SELECT 1 FROM spine_check_answers a WHERE a.item_id = i.id AND a.answer = ANY($2))
-   ORDER BY i.id`, [USER, BAD_ANSWERS]);
+   ORDER BY i.id`, [USERS, BAD_ANSWERS]);
 
 await mkdir(join(OUT, 'images'), { recursive: true });
 const lines = [];
