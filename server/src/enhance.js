@@ -12,6 +12,7 @@ import sharp from 'sharp';
 import { config } from './config.js';
 import { one, q } from './db.js';
 import { CROP_SHOWN_SQL } from './confidence.js';
+import { CROP_SIZE } from './scans.js';
 
 function realesrgan(input, output) {
   return new Promise((resolve, reject) => {
@@ -87,7 +88,7 @@ async function nextScanPicture() {
   if (!r) return false;
   let e = null;
   try {
-    e = await enhanceFile(r.rel, r.spine ? [1600, 400] : [1600, 1600]);
+    e = await enhanceFile(r.rel, r.spine ? CROP_SIZE : [1600, 1600]);
   } finally {
     await q('INSERT INTO enhanced_files(orig, path) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r.rel, e?.path ?? null]);
   }

@@ -688,6 +688,7 @@ export async function scriptGuard(jpeg, read, ocr) {
 // vision model elsewhere.
 const ORIENT_OK = 0.5;
 // A cut-out turned one way up, as it is read (also by the fast reader, fastread.js).
+export const fullCutout = (img, angle) => sharp(img).rotate(angle).jpeg({ quality: 92 }).toBuffer();
 export const turnedCutout = (img, angle) => sharp(img).rotate(angle).resize(1280, 1280, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
 export async function readCrop(img, w, h, title = null, opts = {}) {
   const spine = h > w * 1.3;
@@ -699,7 +700,7 @@ export async function readCrop(img, w, h, title = null, opts = {}) {
       generate(jpeg, SPINE_PROMPT, 80).then((line) => (/^NONE\b/i.test(line.trim()) ? null : parseBooks(line.trim().split('\n')[0])[0] ?? null)),
       paddle ? suryaRead(jpeg, { url: config.spineOcrUrl, engine: 'paddle-hebrew' }).catch(() => null) : suryaRead(jpeg).catch(() => null),
     ]);
-    return { angle, jpeg, read: await scriptGuard(jpeg, read, ocr), ocr };
+    return { angle, img, jpeg, read: await scriptGuard(jpeg, read, ocr), ocr };
   }));
   // Lab 063 (22 Nov): when PaddleOCR does not confirm, Surya checks first; only then may the
   // cut-out be split into bands (splitting on PaddleOCR's lines cut single spines in two).
@@ -710,7 +711,7 @@ export async function readCrop(img, w, h, title = null, opts = {}) {
   // their side) kept the title right on 78% with PaddleOCR alone, 80% with Surya alone, 83%
   // with PaddleOCR then Surya, 27% faster than Surya alone (Surya ran for 1 spine in 8).
   await step('crop-read', { note: 'the Hebrew PaddleOCR did not confirm the reading: Surya checks it again' });
-  const again = await Promise.all(tries.map(async (x) => ({ angle: x.angle, jpeg: x.jpeg, read: x.read, ocr: await suryaRead(x.jpeg).catch(() => null) })));
+  const again = await Promise.all(tries.map(async (x) => ({ angle: x.angle, img: x.img, jpeg: x.jpeg, read: x.read, ocr: await suryaRead(x.jpeg).catch(() => null) })));
   return judgeCrop(again, spine, w >= 2.5 * h, title, opts);
 }
 
@@ -801,6 +802,9 @@ async function judgeCrop(tries, spine, flat, title, { split = false, ownLines = 
   // print, and searched for edges only within one print-line height of the print, where it found
   // the print's own outline or the cover's colour blocks instead of the spine's edge (lab 063).
   if ((spine || flat) && !fromCutter) ({ crop, info: cutInfo } = await spineCut(best.jpeg, lines));
+  // The cutter's cut-out is kept at the photo's full size (the models read a copy of at most
+  // 1280 px; SFR-SP-01, 2 Dec 2026).
+  if (fromCutter && best.img) crop = await fullCutout(best.img, best.angle);
   if (cutInfo) await step('spine-cut', { note: 'this spine turned level for its own lean; its edges found as straight lines at any angle; the neighbour beyond them painted grey', ...cutInfo }, { image: best.jpeg, crop });
   await report('kept', { crop });
   return { ...(best.read ?? { title, author: null, isbn: null, quality: 'medium' }), crop, verified: true, at: here(), across: await acrossOf(best, lines) };
