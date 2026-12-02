@@ -13,11 +13,11 @@ Security problems: see [SECURITY.md](SECURITY.md) (please report them privately)
 
 ## Changing the code
 
-1. Read the [README](README.md) to run the app locally (Node 22, Docker for the database).
+1. Read [Getting started](../docs/GETTING_STARTED.md) to run the app locally (Node 22, Docker for the database).
 2. Make a branch, keep the change small and on one subject, and add or update tests.
 3. Run `npm test` (lint, unit tests, migrations, build, end to end). It needs Docker and
    Chromium (`npx playwright install chromium`).
-4. If you change what readers see or how the app works, update [docs/FEATURES.md](docs/FEATURES.md).
+4. If you change what readers see or how the app works, update [docs/FEATURES.md](../docs/FEATURES.md).
 5. Open a pull request against `master`, filling in the template.
 
 ### How changes are tested and merged
@@ -28,7 +28,7 @@ suite (secrets scan, lint, migrations, unit tests with coverage, build, end to e
 sends the branch to GitHub. A pull request is merged by moving `master` to its tested commit, so
 `master` only ever holds commits that passed. For a pull request from a fork, the maintainer
 runs it through the same gate. Coverage may not drop below
-[deploy/ci/coverage-baseline.json](deploy/ci/coverage-baseline.json).
+[deploy/ci/coverage-baseline.json](../deploy/ci/coverage-baseline.json).
 
 ### Style
 
@@ -45,4 +45,4 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 ## Licence
 
 By contributing you agree that your contribution is licensed under the
-[GNU AGPL v3 or later](LICENSE), like the rest of the code.
+[GNU AGPL v3 or later](../LICENSE), like the rest of the code.

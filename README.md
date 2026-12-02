@@ -1,6 +1,6 @@
 # ספרחוב · Seferehov
 
-[![tests (home server)](https://img.shields.io/github/checks-status/amih/seferehov/master?label=tests)](#testing-and-pushing) [![licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE) [![live: seferehov.com](https://img.shields.io/badge/live-seferehov.com-8a5a2b)](https://seferehov.com)
+[![tests (home server)](https://img.shields.io/github/checks-status/amih/seferehov/master?label=tests)](docs/TESTING.md) [![licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE) [![live: seferehov.com](https://img.shields.io/badge/live-seferehov.com-8a5a2b)](https://seferehov.com)
 
 **https://seferehov.com**: a shared map of free street libraries (book boxes, little free libraries, shelves in lobbies and parks) and of home bookshelves, with the books on them right now. Hebrew first, English too. It installs as an app on any phone (PWA).
 
@@ -54,114 +54,34 @@ Every catalogue search is logged (`lookups`, `lookup_calls`; summaries in the vi
 | API | Node 22, Fastify 5, sharp (photos are re-encoded, which removes EXIF/GPS metadata) |
 | DB | PostgreSQL 16 + PostGIS (Docker) |
 
-## Try it in 5 minutes (no graphics card)
+## Try it
 
 ```bash
 npm install
-npm run demo        # needs Docker and Node 22
+npm run demo        # Docker and Node 22; no graphics card, no models
 ```
 
-A database of its own, sample street libraries in Tel Aviv with about 30 books (spine pictures
-drawn by the script), and the app on http://localhost:3870, with nothing outside asked: no
-vision model, OCR, catalogues or mail. It prints a sign-in link for an admin account. Browse the
-map, search ("Dracula", "ביאליק"), open a library and a book, and approve a read shelf photo in
-the queue. Reading new photos needs the models (see Production). `npm run demo -- --fresh` starts
-again from empty; `demo/run.mjs` explains each step.
+Sample libraries and books on http://localhost:3870, with a sign-in link printed for an admin
+account. More, and how to run it for development: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
 
-## Run locally
+## Documentation
 
-```bash
-cp .env.example .env          # set ADMIN_EMAILS to your email
-npm install
-npm run db:up && npm run migrate
-npm run seed:osm -- 29.4,34.2,33.4,35.9   # bbox south,west,north,east; omit for the whole world
-npm run dev:server            # API on :3870 (sign-in links are printed to this log without SMTP)
-npm run dev:web               # app on :5173
-```
+| | |
+|---|---|
+| [Getting started](docs/GETTING_STARTED.md) | The demo, running it for development, where things are in the code |
+| [Features](docs/FEATURES.md) ([PDF](docs/FEATURES.pdf)) | Every feature, model and rule, the hardware and the measurements |
+| [The scan pipeline](docs/SCAN_PIPELINE.md) | What happens to a shelf photo, step by step |
+| [Versions](docs/VERSIONS.md) | Each version with its benchmark numbers |
+| [Testing and pushing](docs/TESTING.md) | The test gate on the home server, pull requests, coverage |
+| [Production](docs/PRODUCTION.md) | The server, deploying, how installed apps update |
+| [Data sources and licences](docs/DATA_SOURCES.md) | Catalogues, map data and their licences |
+| [All documents](docs/README.md) | Plans, reviews and the roadmap |
 
-## Production
+## Contributing
 
-One home server runs everything: nginx, the API (systemd `seferehov`, port 3870), PostGIS in Docker, Ollama, the spine cutter, the OCR services and the catalogue refresh timers. Local catalogues: the Open Library monthly dump (`deploy/ol-refresh.sh`), the Hebrew title index (`deploy/refs-refresh.sh`) and publishers' sites (`server/scripts/sites.js`, only where robots.txt and the terms allow; the bot explains itself at `/bot`).
-
-- **Deploy**: `deploy/deploy.sh` — refuses a dirty tree, builds, rsyncs to `APP_DIR` on the server (from gitignored `deploy/target.private`: `SSH=user@host APP_DIR=/path`), runs migrations, restarts `seferehov`.
-- **First install**: copy `deploy/seferehov.service`, `deploy/seferehov-ocr.service` (Surya OCR for Hebrew cover texts; venv steps in the file; also `apt install hspell tesseract-ocr-heb` for the Hebrew spelling fixes and the fallback) `deploy/seferehov-ol-refresh.{service,timer}` `deploy/seferehov-refs-refresh.{service,timer}`, `deploy/seferehov-sites.{service,timer}` and `deploy/seferehov-geoip.{service,timer}` (the monthly IP → country/city file, `GEOIP_DB` in `.env`; run `deploy/geoip-refresh.sh` once by hand) to `/etc/systemd/system/` (replace `APP_USER`/`APP_DIR`), and `deploy/nginx.conf` to `/etc/nginx/sites-available/` (replace `HOST`, `APP_DIR`).
-- **fail2ban** (optional): `deploy/fail2ban/seferehov.conf` → `/etc/fail2ban/filter.d/`, `deploy/fail2ban/seferehov.local` → `/etc/fail2ban/jail.d/`: IPs the app blocks for write abuse are closed at the firewall for an hour.
-- **Server `.env`**: `BASE_URL=https://seferehov.com`, SMTP (`noreply@seferehov.com`), Google sign-in, `ADMIN_EMAILS`. Google sign-in needs `BASE_URL/api/auth/google/callback` listed as a redirect URI in the Google Cloud console.
-
-## Testing and pushing
-
-Every change goes through a pull request (from 2 Dec 2026):
-
-```sh
-git switch -c fix-missing-covers          # a branch per change, from an up-to-date master
-# ... commit ...
-git push tv fix-missing-covers            # the home server tests it, then sends it to GitHub
-gh pr create --fill --body "Closes #20"   # the pull request, linked to its issue
-git switch master && git merge --ff-only fix-missing-covers   # (rebase first if master moved)
-git push tv master                        # master moves to the tested commit; GitHub marks the PR merged
-```
-
-The merge is a fast-forward, so `master` gets exactly the commit that passed (already tested:
-the push is instant). GitHub's merge button is not used: it would make a new, untested commit.
-
-Push to the home server, not to GitHub. The server's git repo
-(`deploy/ci/`) runs every check on the pushed commit before it accepts the push, and its output
-streams back to your terminal:
-
-1. secrets scan (gitleaks, only the commits this push adds), 2. `npm ci` (cached; only when
-`package-lock.json` changes), 3. lint, 4. every migration on an empty Postgres+PostGIS (a
-throwaway Docker container), and a second run that must apply none, 5. unit tests with coverage
-(c8), the database tests among them in that container, 6. the build, 7. the end-to-end run, also
-under c8 (the server it starts writes its coverage when the test stops it), 8. the coverage
-report: unit and end-to-end totals together against `deploy/ci/coverage-baseline.json` (may only
-go up), the unit tests' own totals, the 10 weakest files, and how many of the changed lines the
-tests run.
-
-A failure rejects the push (nothing changes on the server or on GitHub) and prints what failed;
-an e-mail goes out too if `~/.config/seferehov-ci/config` on the server names an SMTP settings file.
-When everything passes (about 3 minutes), the server pushes the commit to GitHub itself, and
-marks it there with a green status, "tests (home server)", with the test counts and the coverage
-(if `STATUS_TOKEN` is set in that config: a fine-grained token for this repository only, with
-"Commit statuses: read and write"). `deploy/ci/hooks/sync-github.sh` does this, after each push
-and every 5 minutes from cron, so a tested branch reaches GitHub even when the push's connection broke.
-Full logs: `~/ci-logs/<sha>.log` on the server (the last 50).
-
-- **Set up**: `deploy/ci/install.sh` (from the laptop; steps by hand are listed at its top), then
-  `git remote add tv user@host:git/seferehov.git` and `npm run hooks`.
-- **The laptop hook** (`.githooks/pre-push`): a push to `tv` runs nothing locally; a push straight
-  to GitHub is refused with a hint (`SEFEREHOV_DIRECT_PUSH=1 git push origin master` allows it,
-  after the full `npm test` runs locally).
-- **Deploy** (`deploy/deploy.sh`) only builds a commit that is the tip of a branch on `tv` (it
-  passed) or that passed locally (`.git/tested-commits`); otherwise it runs `npm test` first.
-- **Database tests** (`server/test/*-db.test.js`): routes through `app.inject()` and queries
-  against a real Postgres+PostGIS. Each test file makes its own database (`server/test/helpers/db.js`)
-  in the server `TEST_DATABASE_URL` names; `npm run test:unit` starts a throwaway Docker container
-  for them when it is not set (`deploy/ci/with-test-db.sh`; no Docker: they are skipped and say
-  so). Nothing outside is asked: the vision model is a stand-in on a local port
-  (`helpers/fake-model.js`), the catalogues, Google sign-in and SMTP are answered in the test
-  process, and every other outside request fails.
-- **Coverage locally**: `npm run test:coverage` (Docker and Chromium: unit tests, build, end to
-  end, then the report, as the gate counts it); `npm run test:coverage -- --unit` for the unit
-  tests alone. When coverage went up, raise the baseline:
-  `node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json --update`.
-- Nothing runs on GitHub's machines: the home server's gate is the only test run.
-
-## How updates reach installed apps
-
-No version numbers to bump. Each build:
-
-1. emits content-hashed asset names and a precache list (vite-plugin-pwa, `injectManifest`);
-2. writes `version.json` (`<date>.<time>-<git sha>`), which the API echoes as `X-App-Version`.
-
-The app checks for a new service worker on start, when it comes back to the foreground, hourly, and whenever the API reports a different version. The new worker installs in the background and is switched in at a safe moment: on the next screen change, or when the app is in the background, and never while uploads are queued. After the reload a toast shows the new version. For breaking API changes, set `MIN_CLIENT_BUILD` on the server: older clients get HTTP 426 and update immediately.
-
-Server cache rules (see `deploy/nginx.conf`): `/assets/*` immutable for a year; `index.html`, `sw.js`, `version.json`, `manifest.webmanifest` always revalidated.
-
-## Data and licences
-
-Books data: Open Library (CC0), National Library of Israel, Wikidata (CC0), Hebrew Wikipedia (CC BY-SA), Project Ben-Yehuda (public domain).
-
-Code: AGPL-3.0-or-later. Library locations include OpenStreetMap data © OpenStreetMap contributors, ODbL. IP geolocation (admin only) by [DB-IP](https://db-ip.com), CC BY 4.0.
+Ideas, bug reports and pull requests are welcome: [CONTRIBUTING.md](.github/CONTRIBUTING.md). Small first tasks are labelled
+[good first issue](https://github.com/amih/seferehov/labels/good%20first%20issue). Security problems: [SECURITY.md](.github/SECURITY.md).
+Code: AGPL-3.0-or-later ([LICENSE](LICENSE)).
 
 ## About the author
 

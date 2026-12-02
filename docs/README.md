@@ -2,6 +2,10 @@
 
 | Document | What it is |
 |---|---|
+| [GETTING_STARTED.md](GETTING_STARTED.md) | The demo without models, running it for development, where things are in the code. |
+| [TESTING.md](TESTING.md) | Pull requests, the test gate on the home server, coverage, the database and end-to-end tests. |
+| [PRODUCTION.md](PRODUCTION.md) | The server, deploying, first install, how installed apps update. |
+| [DATA_SOURCES.md](DATA_SOURCES.md) | The book catalogues, map data and their licences. |
 | [FEATURES.md](FEATURES.md) ([PDF](FEATURES.pdf)) | Every feature, the models and rules behind them, hardware, capacity and measurements. Kept up to date with each change. |
 | [VERSIONS.md](VERSIONS.md) | Major versions (git tags `v0.N`) with what each brought and the benchmark numbers. |
 | [SCAN_PIPELINE.md](SCAN_PIPELINE.md) ([PDF](SCAN_PIPELINE.pdf)) | What happens when someone photographs a bookshelf, step by step, with diagrams (`scan-pipeline/`). Written 10 Nov 2026; the spine cutter, PaddleOCR and ScoutReader 2 came later (see FEATURES.md). |
