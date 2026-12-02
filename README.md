@@ -15,6 +15,9 @@
   </tr>
 </table>
 
+<p align="center"><img src="docs/screenshots/find-a-book.gif" width="320" alt="Finding a book on a phone: typing a title on the map, the library that has it, then its books shown by their spines"><br>
+<sub>Finding a book: search on the map, open the library that has it, scroll its shelf.</sub></p>
+
 Photograph a shelf. Local AI models, all on one 8 GB graphics card from 2016, cut out each spine, read it, check the title against free public catalogues and add the books to the map. Everything is volunteer goodwill: one shelf, one photo, one book helps.
 
 ## What readers can do
@@ -31,6 +34,24 @@ Photograph a shelf. Local AI models, all on one 8 GB graphics card from 2016, cu
 ## How a shelf photo becomes a list of books
 
 All models run locally on the app's own server; no paid APIs. Details, numbers and dates: [docs/FEATURES.md](docs/FEATURES.md) and [docs/SCAN_PIPELINE.md](docs/SCAN_PIPELINE.md).
+
+```mermaid
+flowchart TD
+  A["Shelf photo or short video<br/>from a reader's phone"] --> B["Spine cutter: StairsCutter<br/>(YOLO11n-OBB, trained here)"]
+  B --> C["Fitter: each cut moved to the book's own edges<br/>(MobileNetV3-Small, trained here)"]
+  C --> D{"ScoutReader 2 reads it<br/>(Qwen3-VL 2B + LoRA, fine-tuned here)<br/>A catalogue knows the reading,<br/>and PaddleOCR sees at least half of it?"}
+  D -- "yes" --> G
+  D -- "no" --> E["Qwen3-VL 8B reads the cut-out,<br/>both ways up"]
+  E --> F["PaddleOCR Hebrew confirms the reading<br/>(Surya checks again; Tesseract breaks up/down ties;<br/>a guard against the wrong script)"]
+  F --> G["Is it a real book? Local Open Library copy, Hebrew title index,<br/>National Library of Israel, Google Books, a web check"]
+  G --> H{"Confidence score<br/>(rules calibrated on readers' decisions)"}
+  H -- "75 or more" --> I["Approved automatically"]
+  H -- "below 75" --> J["The reader's queue: approve or fix"]
+  I --> K["On the library's page and the map,<br/>shown by its spine"]
+  J --> K
+```
+
+Since 1 Dec 2026 every spine ScoutReader 2 settles is also read by Qwen3-VL 8B, to measure how often they agree before the big model is skipped.
 
 | Step | Model or rule | Made for this app? |
 |---|---|---|
