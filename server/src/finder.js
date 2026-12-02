@@ -7,6 +7,7 @@ import { sendMail } from './mail.js';
 import { sendPush } from './push.js';
 import { parseLatLon } from './util.js';
 import { GENRES, LANGUAGES } from './genres.js';
+import { bookPicsSql, withPictures } from './locations.js';
 
 const KM_CHOICES = [1, 5, 20, 50];
 const TAKEN_DAYS = 180;        // a taken book is still shown ("was here") this long
@@ -75,11 +76,11 @@ export async function searchBooks({ text, pos, km, lang, userId, genre = null, l
   // Copies: on how many shelves the book is now; scans: how many times readers reported
   // it on a shelf or added it to their own books (counted, never shown who).
   const details = list.length ? await many(
-    `SELECT b.id, b.title, b.authors, b.year, b.cover_url, b.genre, b.language,
+    `SELECT b.id, b.title, b.authors, b.year, b.cover_url, b.front_url, b.genre, b.language, ${bookPicsSql('b.id')},
             (SELECT count(*) FROM sightings s WHERE s.book_id = b.id AND s.status = 'approved')::int
           + (SELECT count(*) FROM my_books m WHERE m.book_id = b.id)::int AS scans
        FROM books b WHERE b.id = ANY($1)`, [list.map((b) => b.id)]) : [];
-  const byId = new Map(details.map((d) => [d.id, d]));
+  const byId = new Map(details.map((d) => [d.id, withPictures(d)]));
   for (const b of list) Object.assign(b, byId.get(b.id), { copies: b.places.filter((p) => p.present).length });
   const facets = { genre: {}, language: {}, period: {} };
   for (const b of list) {

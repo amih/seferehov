@@ -699,6 +699,7 @@ test('search: books, libraries and towns, in Hebrew and Latin letters; nothing p
     const at = book.places.find((p) => p.code === S.code);
     assert.ok(at && Math.abs(at.lat - 32.08) < 1e-6 && Math.abs(at.lon - 34.78) < 1e-6 && at.distance_m < 50, JSON.stringify(book.places));
     assert.ok(he.pins.some((p) => p.code === S.code && p.n >= 1));
+    assert.ok('img' in book && 'spine' in book, 'a picture for the result row (SFR-LP-03)');
     // Latin letters, an author, any case.
     const en = await search({ q: 'SAGAN', lang: 'en' });
     assert.deepEqual(en.books.map((b) => b.title), ['Pale Blue Dot']);

@@ -4,6 +4,7 @@ import { esc, toast, getPosition, timeAgo } from '../ui.js';
 import { queueCount } from '../todo.js';
 import { t } from '../i18n.js';
 import { bookShots, coversTarget } from '../shots.js';
+import { bookPic } from '../bookpic.js';
 
 // After shelf photos at a library (several uploads within a few hours are one visit):
 // the books the photos confirmed as still there, spines found in no catalogue (take the
@@ -24,7 +25,9 @@ export default async function shelfCheckView(root, [code]) {
   const body = root.querySelector('#body');
   const shots = bookShots({ on: root, panel: root.querySelector('#shots') });
 
-  const cover = (b) => (b.cover_url ? `<img src="${esc(b.cover_url)}" alt="" loading="lazy">` : '<div class="nocover">📖</div>');
+  // The cover, or the spine strip when there is none (SFR-LP-03).
+  const small = (b) => (b.img || b.cover_url ? `<img src="${esc(b.img || b.cover_url)}" alt="" loading="lazy">`
+    : b.spine ? `<img class="spine-mini" src="${esc(b.spine)}" alt="" loading="lazy">` : '<div class="nocover">📖</div>');
 
   async function show() {
     clearTimeout(timer);
@@ -37,7 +40,7 @@ export default async function shelfCheckView(root, [code]) {
     body.innerHTML = `
       ${d.processing ? `<p class="progress-line"><span class="spinner"></span> ${t('check.reading', { n: d.processing })}</p>` : ''}
       <h2>✓ ${t('check.confirmed')} <span class="count">${d.confirmed.length}</span></h2>
-      ${d.confirmed.length ? `<ul class="check-confirmed">${d.confirmed.map((b) => `<li><a href="/l/${code}/b/${b.id}">${cover(b)}<span dir="auto">${esc(b.title)}</span></a></li>`).join('')}</ul>`
+      ${d.confirmed.length ? `<ul class="check-confirmed">${d.confirmed.map((b) => `<li><a href="/l/${code}/b/${b.id}">${small(b)}<span dir="auto">${esc(b.title)}</span></a></li>`).join('')}</ul>`
         : `<p class="muted small">${t(d.processing ? 'check.wait' : 'check.confirmed_none')}</p>`}
       <h2>📕 ${t('check.fresh')} <span class="count">${d.fresh.length}</span></h2>
       ${d.fresh.length ? `<p>${t('check.fresh_lead')}</p>
@@ -50,10 +53,11 @@ export default async function shelfCheckView(root, [code]) {
       <h2>❓ ${t('check.missing')}${d.enough && !d.processing ? ` <span class="count">${d.missing.length}</span>` : ''}</h2>
       ${!d.enough ? `<p>${t('check.more_photos', { n: d.photos, need: d.enoughPhotos })}</p><p><a class="btn" href="/l/${code}/add">📷 ${t('check.add_photos')}</a></p>`
         : d.processing ? `<p class="muted small">${t('check.wait')}</p>`
-        : d.missing.length ? `<p>${t('check.missing_lead')}</p><ul class="check-missing">${d.missing.map((b) => `<li data-id="${b.id}">${cover(b)}
-            <div><p dir="auto"><b>${esc(b.title)}</b>${b.authors?.length ? ` · ${esc(b.authors.join(', '))}` : ''}</p>
+        : d.missing.length ? `<p>${t('check.missing_lead')}</p><ul class="check-missing books">${d.missing.map((b) => `<li data-id="${b.id}">${bookPic(b, { href: `/l/${code}/b/${b.id}` }).cover}
+            <div class="meta"><p dir="auto"><b>${esc(b.title)}</b>${b.authors?.length ? ` · ${esc(b.authors.join(', '))}` : ''}</p>
             <p class="muted small">${t('check.last_seen', { when: timeAgo(b.last_seen) })}</p>
-            <p class="row"><button class="btn small" data-kind="seen">${t('loc.still')}</button><button class="btn small danger" data-kind="gone">✕ ${t('loc.gone')}</button></p></div></li>`).join('')}</ul>`
+            <p class="row"><button class="btn small" data-kind="seen">${t('loc.still')}</button><button class="btn small danger" data-kind="gone">✕ ${t('loc.gone')}</button></p></div>
+            ${bookPic(b, { href: `/l/${code}/b/${b.id}` }).strip}</li>`).join('')}</ul>`
         : `<p class="note">${t('check.missing_none')}</p>`}`;
     const c = await queueCount().catch(() => null);
     if (c?.open + c?.later) body.insertAdjacentHTML('beforeend', `<p><a class="btn" href="/queue">📥 ${t('queue.link', c)}</a></p>`);

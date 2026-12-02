@@ -82,8 +82,8 @@ export async function searchAll({ text, pos, box, lang = 'he', userId = null }) 
       .map((b) => ({ ...b, places: b.places.filter((p) => inBox(p, box)) }))
       .filter((b) => b.places.length)
       .slice(0, BOOKS)
-      .map(({ id, title, authors, year, cover_url, copies, present, places, waiting, last_seen }) =>
-        ({ id, title, authors, year, cover_url, copies, present, places, waiting, last_seen }));
+      .map(({ id, title, authors, year, cover_url, img, spine, copies, present, places, waiting, last_seen }) =>
+        ({ id, title, authors, year, cover_url, img, spine, copies, present, places, waiting, last_seen }));
   }
   const [libraries, places] = text ? await Promise.all([
     many(LIBRARIES_SQL, [text, pos?.lat ?? null, pos?.lon ?? null, box?.w ?? null, box?.s ?? null, box?.e ?? null, box?.n ?? null]),

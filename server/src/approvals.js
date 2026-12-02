@@ -7,7 +7,7 @@ import { one, many, q, tx } from './db.js';
 import { requireUser } from './auth.js';
 import { lookupIsbn, findOrCreateBook, withCode } from './books.js';
 import { missingParts } from './details.js';
-import { locationByCode, visibleTo, distanceTo, splitAuthors, PRESENT_BOOKS_SQL } from './locations.js';
+import { locationByCode, visibleTo, distanceTo, splitAuthors, PRESENT_BOOKS_SQL, withPictures } from './locations.js';
 import { initialStatus, awardSighting, award } from './moderation.js';
 import { POINTS } from './config.js';
 import { parseLatLon } from './util.js';
@@ -242,13 +242,16 @@ export async function shelfCheck(user, loc) {
   const photos = media.filter((m) => m.type === 'image').length;
   const enough = media.some((m) => m.type === 'video') || photos >= ENOUGH_PHOTOS;
   const items = await many(
-    `SELECT i.id, i.title, i.author, i.crop_path, i.frame_path, i.book_id, i.decision, i.auto, b.title AS book_title, b.cover_url
+    `SELECT i.id, i.title, i.author, i.crop_path, i.frame_path, i.book_id, i.decision, i.auto, b.title AS book_title, b.cover_url, b.front_url,
+            i.crop_path IS NOT NULL AND ${CROP_SHOWN_SQL} AS crop_shown
        FROM scan_items i LEFT JOIN books b ON b.id = i.book_id
       WHERE i.scan_id = ANY($1::uuid[]) ORDER BY i.id`,
     [ids],
   );
   const pic = (p) => p && `/uploads/${p}`;
-  const confirmed = items.filter((i) => i.auto).map((i) => ({ id: i.book_id, title: i.book_title, cover_url: i.cover_url }));
+  // Pictures (SFR-LP-03): the cover, else this visit's spine cut-out of it.
+  const confirmed = items.filter((i) => i.auto).map((i) => ({ id: i.book_id, title: i.book_title, cover_url: i.cover_url,
+    img: i.front_url || i.cover_url || null, spine: i.crop_shown ? pic(i.crop_path) : null }));
   const fresh = items.filter((i) => !i.book_id && (i.decision == null || i.decision === 'later'))
     .map((i) => ({ id: i.id, title: i.title, author: i.author, crop: pic(i.crop_path), frame: pic(i.frame_path) }));
   let missing = [];
@@ -259,7 +262,7 @@ export async function shelfCheck(user, loc) {
       `SELECT DISTINCT book_id FROM sightings WHERE user_id = $1 AND location_id = $2 AND created_at >= $3`,
       [user.id, loc.id, scans[0].created_at])).map((r) => r.book_id));
     missing = (await many(PRESENT_BOOKS_SQL, [loc.id])).filter((b) => !shown.has(b.id) && !answered.has(b.id))
-      .map((b) => ({ id: b.id, title: b.title, authors: b.authors, cover_url: b.cover_url, last_seen: b.last_seen }));
+      .map(withPictures).map((b) => ({ id: b.id, title: b.title, authors: b.authors, cover_url: b.cover_url, img: b.img, spine: b.spine, last_seen: b.last_seen }));
   }
   return { scans: scans.length, processing, photos, enough, enoughPhotos: ENOUGH_PHOTOS, confirmed, fresh, missing };
 }

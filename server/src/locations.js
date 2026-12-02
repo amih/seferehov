@@ -73,6 +73,15 @@ const STRIP_SQL = `
    WHERE s.location_id = $1 AND s.status = 'approved' AND i.crop_path IS NOT NULL AND ${CROP_SHOWN_SQL}
    ORDER BY s.book_id, s.created_at DESC`;
 
+// A book's pictures anywhere (search results): a reader's front photo at a library, and the
+// latest good spine cut-out from a library's shelf photo. Home shelves are never used.
+export const bookPicsSql = (b) => `
+  (SELECT p.thumb_path FROM sightings x JOIN photos p ON p.id = x.photo_id
+    WHERE x.book_id = ${b} AND x.status = 'approved' ORDER BY x.created_at DESC LIMIT 1) AS photo_thumb,
+  (SELECT i.crop_path FROM sightings x JOIN scan_items i ON i.sighting_id = x.id
+    WHERE x.book_id = ${b} AND x.status = 'approved' AND i.crop_path IS NOT NULL AND ${CROP_SHOWN_SQL}
+    ORDER BY x.created_at DESC LIMIT 1) AS spine_path`;
+
 // A present book's pictures for lists: img (a reader's front photo, else the catalogue's front,
 // else its cover) and spine (the cut-out from a shelf photo here), both URLs or null.
 export function withPictures({ photo_thumb, spine_path, front_url, ...b }) {

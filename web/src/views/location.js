@@ -1,6 +1,7 @@
 import { api, getMe } from '../api.js';
 import { esc, getPosition, timeAgo, toast, avatarHtml, noStringsNote, dialog } from '../ui.js';
 import { reportSighting } from '../sighting.js';
+import { bookPic } from '../bookpic.js';
 import { wireSummary } from './libsheet.js';
 import { navigate } from '../nav.js';
 import { t, lang } from '../i18n.js';
@@ -80,8 +81,7 @@ export default async function locationView(root, [code], _query = null, preloade
     <ul class="books">
       ${books.map((b) => `
         <li data-id="${b.id}"${Date.now() - new Date(b.last_seen) > STALE_MS ? ' class="stale"' : ''}>
-          ${b.img ? `<a href="/l/${l.code}/b/${b.id}" class="cover-link" data-book><img src="${esc(b.img)}" alt="" loading="lazy"></a>`
-            : b.spine ? '' : `<a href="/l/${l.code}/b/${b.id}" class="cover-link" data-book><div class="nocover">📖</div></a>`}
+          ${bookPic(b, { href: `/l/${l.code}/b/${b.id}`, attrs: 'data-book' }).cover}
           <div class="meta">
             <a href="/l/${l.code}/b/${b.id}" class="title-link" data-book><strong>${esc(b.title)}</strong></a>
             <span>${esc(b.authors.join(', '))}${b.year ? ` · ${b.year}` : ''}</span>
@@ -90,7 +90,7 @@ export default async function locationView(root, [code], _query = null, preloade
             ${b.waiting?.others ? `<span class="waiting">👥 ${t('watch.waiting', { n: b.waiting.others, mine: b.waiting.mine })}</span>` : ''}
             <span class="row"><button class="chip" data-kind="taken">${t('loc.took')}</button></span>
           </div>
-          ${!b.img && b.spine ? `<a href="/l/${l.code}/b/${b.id}" class="spine-strip" data-book><img src="${esc(b.spine)}" alt="${esc(t('loc.spine_alt', { title: b.title }))}" loading="lazy"></a>` : ''}
+          ${bookPic(b, { href: `/l/${l.code}/b/${b.id}`, attrs: 'data-book' }).strip}
         </li>`).join('')}
     </ul>
 

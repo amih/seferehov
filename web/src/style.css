@@ -509,7 +509,8 @@ body::after { content: ''; position: fixed; z-index: 3000; left: 0; right: 0; bo
 .check-fresh li, .check-missing li { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px; margin: 10px 0; }
 .check-fresh .spine img { display: block; max-width: 100%; max-height: 160px; border-radius: 6px; }
 .check-missing li { display: flex; gap: 10px; align-items: flex-start; }
-.check-missing li > img, .check-missing li > .nocover { width: 54px; height: 78px; object-fit: cover; border-radius: 4px; flex: none; }
+.check-missing li { flex-wrap: wrap; }
+.check-confirmed img.spine-mini { width: 64px; height: auto; max-height: 26px; object-fit: contain; background: #222; }
 .check-missing p { margin: 2px 0; }
 .todo-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .todo-tabs:empty { display: none; }
@@ -915,7 +916,9 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .sheet .page { padding: 0 0 24px; }
 .ms-list { list-style: none; margin: 0; padding: 0; }
 .ms-row { width: 100%; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: start; }
-.ms-row img { flex: none; width: 40px; height: 58px; object-fit: cover; border-radius: 4px; }
+.ms-row img { flex: none; width: 56px; height: 82px; object-fit: cover; border-radius: 4px; }
+/* No cover: the spine, level, as wide as a cover is tall (SFR-LP-03). */
+.ms-row img.ms-spine { width: 96px; height: auto; max-height: 40px; object-fit: contain; background: #222; }
 .home-list { list-style: none; margin: 0; padding: 0; }
 .home-list li { padding: 7px 0; }
 .home-list a { color: var(--ink); text-decoration: none; }

@@ -125,7 +125,8 @@ export function resultsHtml(r, { q, area }) {
     const near = b.places.find((p) => p.present) ?? b.places[0];
     const more = b.places.filter((p) => p.present).length - 1;
     return `<li><button type="button" class="ms-row" data-book="${i}">
-      ${b.cover_url ? `<img src="${esc(b.cover_url)}" alt="" loading="lazy">` : '<span class="ms-icon" aria-hidden="true">📖</span>'}
+      ${b.img || b.cover_url ? `<img src="${esc(b.img || b.cover_url)}" alt="" loading="lazy">`
+        : b.spine ? `<img class="ms-spine" src="${esc(b.spine)}" alt="" loading="lazy">` : '<span class="ms-icon" aria-hidden="true">📖</span>'}
       <span><b dir="auto">${esc(b.title)}</b>${b.authors?.length ? `<small dir="auto">${esc(b.authors.join(', '))}</small>` : ''}
         <small>${near.present ? '📚' : '🕓'} ${esc(near.name || t('free_library'))}${near.distance_m != null ? ` · ${awayKm(near.distance_m)}` : ''}${
           near.present ? '' : ` · ${t('find.taken', { when: timeAgo(near.at) })}`}${more > 0 ? ` · ${t('ms.more_libraries', { n: more })}` : ''}</small></span></button></li>`;

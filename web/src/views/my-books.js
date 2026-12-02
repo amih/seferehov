@@ -8,6 +8,7 @@ import { captureShots, captureFiles } from '../capture.js';
 import { offerDialog, offerLine } from '../offers.js';
 import { rememberList } from '../pager.js';
 import { bookFacts, GENRES, LANGUAGES } from '../genres.js';
+import { bookPic } from '../bookpic.js';
 import { setPublic } from '../invite.js';
 import { sendBooks } from './invite.js';
 
@@ -30,8 +31,8 @@ export default async function myBooksView(root) {
     if (c.open + c.later) $('#queue-link').innerHTML = `<a class="btn" href="/queue">📥 ${t('queue.link', c)}</a>`;
   }).catch(() => {});
 
-  const cover = (r) => (r.photo?.thumb || r.cover_url
-    ? `<img src="${esc(r.photo?.thumb || r.cover_url)}" alt="" loading="lazy">` : '<div class="nocover">📖</div>');
+  const cover = (r) => bookPic(r).cover;
+  const strip = (r) => bookPic(r, { href: `/books/${r.id}`, attrs: 'data-book' }).strip;
   // Narrowing and ordering the home list, on the phone (the whole list is loaded).
   const view = { text: '', genre: '', language: '', sort: 'added' };
   const norm = (x) => String(x ?? '').toLowerCase();
@@ -65,29 +66,29 @@ export default async function myBooksView(root) {
       ${all.length > 5 ? toolbar(all) : ''}
       ${d.home.length ? `<p class="muted small">${t('offer.lead')} <a href="/offers">${t('offer.all_link')}</a></p>` : ''}
       ${d.home.length ? `<ul class="books">${d.home.map((r) => `
-        <li data-id="${r.id}"><a href="/books/${r.id}" data-book>${cover(r)}</a><div class="meta">
+        <li data-id="${r.id}">${cover(r) ? `<a href="/books/${r.id}" data-book>${cover(r)}</a>` : ''}<div class="meta">
           <a class="title-link" href="/books/${r.id}" data-book><strong>${esc(r.title)}</strong></a><span class="muted">${esc((r.authors ?? []).join(', '))}</span>
           ${bookFacts(r) ? `<span class="small muted">${esc(bookFacts(r))}</span>` : ''}
           ${offerLine(r)}${r.public ? `<span class="small public-tag">${t('public.on')}</span>` : ''}
           <span class="row"><button class="btn small primary" data-place="${r.id}">📍 ${t('mybooks.left_it')}</button>
           <button class="btn small" data-public="${r.id}" title="${esc(t('public.note'))}">${t(r.public ? 'public.hide' : 'public.make')}</button>
           <button class="btn small" data-offer="${r.id}">${r.offer ? `✎ ${t('offer.edit')}` : `🏷️ ${t('offer.btn')}`}</button>
-          <button class="btn small" data-del="${r.id}" aria-label="${esc(t('mybooks.remove'))}">✕</button></span></div></li>`).join('')}</ul>`
+          <button class="btn small" data-del="${r.id}" aria-label="${esc(t('mybooks.remove'))}">✕</button></span></div>${strip(r)}</li>`).join('')}</ul>`
         : `<p class="muted small">${t('mybooks.empty2')}</p>`}
       ${d.friends.length ? `<h2>${t('owner.friends_title')} <span class="count">${d.friends.length}</span></h2>
       <p class="muted small">${t('invite.friends_lead')}</p>
       <p class="row">${friendGroups(d.friends).map((f, i) => `<button class="btn small" data-send="${i}">${esc(t('invite.send_to', { name: f.friend_name || t('owner.a_friend'), n: f.n }))}</button>`).join('')}</p>
       <ul class="books">${d.friends.map((r) => `
-        <li data-id="${r.id}"><a href="/books/${r.id}" data-book>${cover(r)}</a><div class="meta">
+        <li data-id="${r.id}">${cover(r) ? `<a href="/books/${r.id}" data-book>${cover(r)}</a>` : ''}<div class="meta">
           <a class="title-link" href="/books/${r.id}" data-book><strong>${esc(r.title)}</strong></a><span class="muted">${esc((r.authors ?? []).join(', '))}</span>
           <span class="small">${ownerLabel(r)}</span>
-          <span class="row"><button class="btn small" data-del="${r.id}" aria-label="${esc(t('mybooks.remove'))}">✕</button></span></div></li>`).join('')}</ul>` : ''}
+          <span class="row"><button class="btn small" data-del="${r.id}" aria-label="${esc(t('mybooks.remove'))}">✕</button></span></div>${strip(r)}</li>`).join('')}</ul>` : ''}
       ${d.placed.length ? `<h2>${t('mybooks.placed_title')} <span class="count">${d.placed.length}</span></h2>
       <ul class="books">${d.placed.map((r) => `
-        <li><a href="/books/${r.id}" data-book>${cover(r)}</a><div class="meta">
+        <li>${cover(r) ? `<a href="/books/${r.id}" data-book>${cover(r)}</a>` : ''}<div class="meta">
           <a class="title-link" href="/books/${r.id}" data-book><strong>${esc(r.title)}</strong></a>
           <span class="muted">${esc((r.authors ?? []).join(', '))}</span>
-          <span class="small">📍 <a href="/l/${r.code}">${esc(r.location_name || t('free_library'))}</a> · ${timeAgo(r.placed_at)}${r.sighting_status === 'pending' ? ` · ${t('mybooks.pending')}` : ''}</span></div></li>`).join('')}</ul>` : ''}`;
+          <span class="small">📍 <a href="/l/${r.code}">${esc(r.location_name || t('free_library'))}</a> · ${timeAgo(r.placed_at)}${r.sighting_status === 'pending' ? ` · ${t('mybooks.pending')}` : ''}</span></div>${strip(r)}</li>`).join('')}</ul>` : ''}`;
     homeRows = [...d.home, ...d.friends];
     d = { ...d, home: all };
   }
