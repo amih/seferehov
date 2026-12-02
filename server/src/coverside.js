@@ -39,13 +39,15 @@ export async function checkCoverPhoto(photoId, { log = console, original = null 
   return withTrace(`photo-side-${photoId}`, { photo: photoId, book: book.id, flow: 'cover side' }, async () => {
     const r = await coverSide(buf);
     r.thisBook = r.side === 'front' ? sameBook(book, r) : 'unsure';
-    await q(`UPDATE photos SET side_check = $2, side_this_book = $3, side_readable = $4, side_why = $5, side_checked_at = now() WHERE id = $1`,
+    // side_checked_at only once the photo is where it belongs (below): "checked" means done.
+    await q(`UPDATE photos SET side_check = $2, side_this_book = $3, side_readable = $4, side_why = $5 WHERE id = $1`,
       [photoId, r.side, r.thisBook, r.readable, [r.title, r.author].filter(Boolean).join(' / ') || null]);
     const codes = await readIsbnBarcodes(original ?? buf).catch(() => []);
     await step('barcodes', { codes });
     const why = codes.length ? null : discardWhy(r); // a barcode: a back cover, whatever the model said
     if (why) {
       await discard(photoId, why);
+      await done(photoId);
       await step('cover-side-verdict', { verdict: 'discarded', why });
       return 'discarded';
     }
@@ -55,11 +57,14 @@ export async function checkCoverPhoto(photoId, { log = console, original = null 
     if (outcome === 'moved') await moveSide(photoId, kind);
     if (kind === 'back' && codes.length) await isbnFromBarcode(photoId, codes, book, log);
     if (r.thisBook === 'no') await step('cover-side-note', { note: 'the title printed on it is another book\'s: kept and shown, for a person to look at (a photo of another book, or the book matched to the wrong record)' });
+    await done(photoId);
     if (r.side === 'not_a_book') await step('cover-side-note', { note: 'the model says it is not a book: kept (in the trial it said so of a real cover)' });
     await step('cover-side-verdict', { verdict: outcome, kind });
     return outcome;
   });
 }
+
+const done = (photoId) => q('UPDATE photos SET side_checked_at = now() WHERE id = $1', [photoId]);
 
 // Is the photo of this book? From the title and author the model copied off it: 'yes' when
 // most of the title (or the author) matches, 'no' when neither is close, 'unsure' otherwise or
