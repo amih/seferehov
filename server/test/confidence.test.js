@@ -49,3 +49,15 @@ test('a short, wide cut-out (books lying flat) is never sure', () => {
   const item = spine('מכתב שנשכח', 'קתרין יוז', [read('מכתב שנשכח', 'קתרין יוז', [1, 2])], { cropShape: { ratio: 2.7, blank: 0 } });
   assert.deepEqual(confidenceOf(item, { title: 'מכתב שנשכח', authors: ['קתרין יוז'] }), [70, 'crop_wide']);
 });
+
+test('no catalogue match: found in the index or on the web, OCR only, or only read', () => {
+  const corr = (source, outcome = 'corrected') => ({ stage: 'correct', source, outcome });
+  assert.deepEqual(confidenceOf(spine('Some Title', 'Someone', [corr('index:nli')]), null), [65, 'index']);
+  assert.deepEqual(confidenceOf(spine('Some Title', 'Someone', [corr('web', 'confirmed')]), null), [55, 'web']);
+  assert.deepEqual(confidenceOf(spine('Some Title', 'Someone', [], { quality: 'low' }), null), [15, 'low']);
+  assert.deepEqual(confidenceOf(spine('Some Title', 'Someone', [corr('web', 'unknown')]), null), [30, 'ocr_not_found']);
+  assert.deepEqual(confidenceOf(spine('Some Title', 'Someone', []), null), [40, 'ocr']);
+  assert.deepEqual(confidenceOf(spine('Some Title', 'Someone', [], { verified: false }), null), [25, 'read']);
+  assert.deepEqual(confidenceOf({ title: 'x', via: 'barcode' }, { title: 'x', authors: [] }), [95, 'barcode']);
+  assert.deepEqual(confidenceOf({ title: 'x', via: 'vision' }, { title: 'x', authors: ['A'] }), [45, 'catalogue_whole']);
+});

@@ -40,7 +40,7 @@ export function textToHtml(text) {
 
 export async function sendMail({ to, subject, text, html, replyTo, kind = 'other', userId = null }, log) {
   if (!transport) {
-    log.info({ to, subject }, `mail (SMTP not configured):\n${text}`);
+    (log ?? console).info({ to, subject }, `mail (SMTP not configured):\n${text}`);
     await logMail({ kind, to, subject, ok: true, error: 'no SMTP: printed to the log', userId }, log);
     return;
   }

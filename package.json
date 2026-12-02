@@ -15,10 +15,10 @@
     "build": "npm -w web run build",
     "lint": "eslint .",
     "hooks": "git config core.hooksPath .githooks",
-    "test:unit": "npm -w server test",
+    "test:unit": "deploy/ci/with-test-db.sh npm -w server test",
     "test:e2e": "node --test test/e2e.test.js",
     "test": "npm run lint && npm run test:unit && npm run build && npm run test:e2e",
-    "test:coverage": "c8 --all --src server/src --include \"server/src/**\" --reporter=lcovonly --reporter=text-summary --reporter=json-summary --report-dir coverage npm -w server test && node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json"
+    "test:coverage": "deploy/ci/coverage-local.sh"
   },
   "license": "AGPL-3.0-or-later",
   "devDependencies": {
