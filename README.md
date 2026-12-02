@@ -1,5 +1,7 @@
 # ספרחוב · Seferehov
 
+[![tests (home server)](https://img.shields.io/github/checks-status/amih/seferehov/master?label=tests)](#testing-and-pushing) [![licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE) [![live: seferehov.com](https://img.shields.io/badge/live-seferehov.com-8a5a2b)](https://seferehov.com)
+
 **https://seferehov.com**: a shared map of free street libraries (book boxes, little free libraries, shelves in lobbies and parks) and of home bookshelves, with the books on them right now. Hebrew first, English too. It installs as an app on any phone (PWA).
 
 <table>
