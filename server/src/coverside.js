@@ -93,14 +93,23 @@ async function discard(photoId, why) {
 }
 
 // Moves the photo to the side it shows. When that place holds another photo of the same report,
-// the two change places (both were saved the wrong way round).
+// the two change places (both were saved the wrong way round), unless the other one was already
+// checked and shows that same side: then there are two backs, and this one only leaves the front
+// (kept, not shown). Without that, the second check swapped them back (2 Dec 2026: a reader's two
+// back covers of one book).
 async function moveSide(photoId, kind) {
   const [to, from] = kind === 'cover' ? ['photo_id', 'back_photo_id'] : ['back_photo_id', 'photo_id'];
+  const side = kind === 'cover' ? 'front' : 'back';
   await tx(async (db) => {
     await db.query('UPDATE photos SET kind = $2 WHERE id = $1', [photoId, kind]);
     for (const t of ['sightings', 'my_books']) {
-      const rows = (await db.query(`SELECT id, ${to} AS other FROM ${t} WHERE ${from} = $1`, [photoId])).rows;
+      const rows = (await db.query(`SELECT x.id, x.${to} AS other, o.side_check FROM ${t} x LEFT JOIN photos o ON o.id = x.${to} WHERE x.${from} = $1`, [photoId])).rows;
       for (const r of rows) {
+        if (r.other && r.side_check === side) {
+          await db.query(`UPDATE ${t} SET ${from} = NULL WHERE id = $1`, [r.id]);
+          await db.query(`UPDATE photos SET discard_why = $2, ocr_status = COALESCE(ocr_status, 'rejected'), ocr_at = COALESCE(ocr_at, now()) WHERE id = $1`, [photoId, `a second ${side} cover`]);
+          continue;
+        }
         await db.query(`UPDATE ${t} SET ${to} = $2, ${from} = $3 WHERE id = $1`, [r.id, photoId, r.other]);
         if (r.other) await db.query('UPDATE photos SET kind = $2 WHERE id = $1', [r.other, kind === 'cover' ? 'back' : 'cover']);
       }

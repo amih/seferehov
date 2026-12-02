@@ -104,6 +104,22 @@ test('front and back saved the wrong way round: they change places', { skip }, a
   assert.equal((await one('SELECT kind FROM photos WHERE id = $1', [b2])).kind, 'cover');
 });
 
+test('two back covers on one report: the second check does not swap them back', { skip }, async () => {
+  const loc = await h.library({ lat: 31.6, lon: 34.6 });
+  const book = await h.book('Two backs', ['D']);
+  // Hold the side check until both photos are saved, as the backfill script finds them.
+  side = { side: 'back', title: '', author: '', readable: 'yes' };
+  const s = await send({ ...loc, lat: 31.6, lon: 34.6 }, book, { photo: jpeg, back: jpeg });
+  const [front, back] = [s.photo_id, s.back_photo_id];
+  await checked(front);
+  await checked(back);
+  const now = await one('SELECT photo_id, back_photo_id FROM sightings WHERE id = $1', [s.id]);
+  assert.equal(now.photo_id, null, 'no back cover shown as the front');
+  assert.ok([front, back].includes(now.back_photo_id));
+  const off = await one('SELECT kind, discard_why FROM photos WHERE id = $1', [now.back_photo_id === front ? back : front]);
+  assert.deepEqual(off, { kind: 'back', discard_why: 'a second back cover' });
+});
+
 test('"another book": kept, shown, never moved; a back the model calls the front without reading it: stays the back; a spine: dropped', { skip }, async () => {
   const loc = await h.library({ lat: 31.7, lon: 34.7 });
   const book = await h.book('The right book', ['C']);
