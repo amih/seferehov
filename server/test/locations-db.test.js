@@ -183,6 +183,39 @@ test('a cover photographed at the shelf: needs a picture; reported as seen with 
   assert.equal((await multi(trusted, `/api/locations/${loc.code}/books/999999/photos`, {}, { photo: jpeg })).statusCode, 404);
 });
 
+test('library page pictures (SFR-LP-01/02): front and back flags apart; reader photo, catalogue cover, spine', { skip }, async () => {
+  const loc = await h.library({ lat: 32.65, lon: 34.35 });
+  const here = { lat: 32.65, lon: 34.35 };
+  const catalogue = await h.book('Catalogue cover only', ['E']);
+  await one(`UPDATE books SET cover_url = 'https://covers.example/1.jpg' WHERE id = $1 RETURNING id`, [catalogue.id]);
+  const spineOnly = await h.book('Spine only', ['F']);
+  const badCut = await h.book('Bad cut-out', ['G']);
+  const photographed = await h.book('Reader photo', ['H']);
+  for (const b of [catalogue, spineOnly, badCut]) await req(trusted, 'POST', `/api/locations/${loc.code}/sightings`, { book_id: b.id, kind: 'seen', ...here });
+  // Spines read off a shelf photo: one good cut-out, one more than a quarter blank (not shown).
+  const scan = await one(`INSERT INTO scans(user_id, location_id, status, source, media) VALUES ($1, $2, 'confirmed', 'photo', '[]') RETURNING id`, [trusted.id, loc.id]);
+  for (const [b, path, shape] of [[spineOnly, 't/spine1.webp', null], [badCut, 't/spine2.webp', { ratio: 8, blank: 0.5 }]]) {
+    const s = await one(`SELECT id FROM sightings WHERE book_id = $1 AND location_id = $2`, [b.id, loc.id]);
+    await one(`INSERT INTO scan_items(scan_id, title, via, book_id, decision, sighting_id, crop_path, crop_shape)
+               VALUES ($1, $2, 'vision', $3, 'approved', $4, $5, $6) RETURNING id`, [scan.id, b.title, b.id, s.id, path, shape]);
+  }
+  await multi(trusted, `/api/locations/${loc.code}/books/${photographed.id}/photos`, { lat: '32.65', lon: '34.35' }, { photo: jpeg });
+
+  const page = (await req(null, 'GET', `/api/locations/${loc.code}`)).json();
+  const by = Object.fromEntries(page.books.map((b) => [b.title, b]));
+  assert.equal(by['Catalogue cover only'].img, 'https://covers.example/1.jpg');
+  assert.equal(by['Catalogue cover only'].lacks_front, false, 'a catalogue cover is a front cover: no "missing covers"');
+  assert.equal(by['Catalogue cover only'].lacks_back, true, 'catalogues have no back cover');
+  assert.equal(by['Spine only'].img, null);
+  assert.equal(by['Spine only'].spine, '/uploads/t/spine1.webp');
+  assert.equal(by['Spine only'].lacks_front, true);
+  assert.equal(by['Bad cut-out'].spine, null, 'a poor cut-out is not shown');
+  assert.match(by['Reader photo'].img, /^\/uploads\//, "the reader's own front photo");
+  assert.equal(by['Reader photo'].lacks_front, false);
+  assert.ok(page.books.every((b) => !('needs_covers' in b) && !('photo_thumb' in b) && !('spine_path' in b)));
+  assert.deepEqual(page.cover_points, { front: 30, back: 40 });
+});
+
 test('"I was here": only on the spot; points once a day', { skip }, async () => {
   const loc = await h.library({ lat: 32.7, lon: 34.3 });
   assert.equal((await req(trusted, 'POST', `/api/locations/${loc.code}/check`, { state: 'ok' })).json().error, 'too_far');

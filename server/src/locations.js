@@ -44,9 +44,17 @@ const PRESENT_BOOKS_SQL = `
      WHERE s.location_id = $1 AND s.status = 'approved'
      ORDER BY s.book_id, s.created_at DESC
   )
-  SELECT b.id, b.isbn13, b.title, b.authors, b.year, b.cover_url, l.created_at AS last_seen,
-         -- Readers at the library are asked to photograph both covers (048_covers_and_indexes.sql).
-         book_lacks_front(b.id) OR book_lacks_back(b.id) AS needs_covers,
+  SELECT b.id, b.isbn13, b.title, b.authors, b.year, b.cover_url, b.front_url, l.created_at AS last_seen,
+         -- Which cover nobody has a picture of yet (048_covers_and_indexes.sql). Separate: catalogues
+         -- almost never have the back, so "front or back" was true for nearly every book (SFR-LP-01).
+         book_lacks_front(b.id) AS lacks_front, book_lacks_back(b.id) AS lacks_back,
+         -- The picture to show (SFR-LP-02): a reader's photo of the front cover, at any library.
+         (SELECT p.thumb_path FROM sightings x JOIN photos p ON p.id = x.photo_id
+           WHERE x.book_id = b.id AND x.status = 'approved' ORDER BY x.created_at DESC LIMIT 1) AS photo_thumb,
+         -- and the spine read off a shelf photo here, when the cut-out is good enough to show.
+         (SELECT i.crop_path FROM sightings x JOIN scan_items i ON i.sighting_id = x.id
+           WHERE x.book_id = b.id AND x.location_id = $1 AND x.status = 'approved' AND i.crop_path IS NOT NULL AND ${CROP_SHOWN_SQL}
+           ORDER BY x.created_at DESC LIMIT 1) AS spine_path,
          -- Days readers photographed this library's shelves since, without this book among
          -- what was read: maybe taken, maybe only on a shelf they didn't photograph.
          (SELECT count(DISTINCT date_trunc('day', sc.created_at))::int FROM scans sc
@@ -64,6 +72,12 @@ const STRIP_SQL = `
     FROM scan_items i JOIN sightings s ON s.id = i.sighting_id JOIN books b ON b.id = s.book_id
    WHERE s.location_id = $1 AND s.status = 'approved' AND i.crop_path IS NOT NULL AND ${CROP_SHOWN_SQL}
    ORDER BY s.book_id, s.created_at DESC`;
+
+// A present book's pictures for lists: img (a reader's front photo, else the catalogue's front,
+// else its cover) and spine (the cut-out from a shelf photo here), both URLs or null.
+export function withPictures({ photo_thumb, spine_path, front_url, ...b }) {
+  return { ...b, img: photo_thumb ? `/uploads/${photo_thumb}` : front_url || b.cover_url || null, spine: spine_path ? `/uploads/${spine_path}` : null };
+}
 
 async function locationByCode(code) {
   return one(
@@ -168,7 +182,7 @@ export default async function locationRoutes(app) {
     // Only for signed-in readers (a scraper with thousands of IPs used up the hourly tries, 30 Nov 2026), never crawlers.
     if (req.user && !BOT_UA.test(req.headers['user-agent'] ?? '')) autoNameSoon(loc, { log: req.log });
     const photo = loc.photo_id && await one('SELECT path, thumb_path FROM photos WHERE id = $1', [loc.photo_id]);
-    const books = await many(PRESENT_BOOKS_SQL, [loc.id]);
+    const books = (await many(PRESENT_BOOKS_SQL, [loc.id])).map(withPictures);
     const taken = await many(TAKEN_BOOKS_SQL, [loc.id]);
     const waiting = await waitingFor([...books, ...taken].map((b) => b.id), req.user?.id);
     for (const b of [...books, ...taken]) b.waiting = waiting.get(b.id) ?? null;
@@ -202,7 +216,7 @@ export default async function locationRoutes(app) {
         photo: photoUrls(photo),
         place: loc.place_id ? await one('SELECT id, slug, name, name_he FROM places WHERE id = $1', [loc.place_id]) : null,
       },
-      books, taken, activity, my_pending: pending.n, my_pending_edits: pending.edits, my_scans: scans,
+      books, taken, activity, cover_points: { front: POINTS.coverFront, back: POINTS.coverBack }, my_pending: pending.n, my_pending_edits: pending.edits, my_scans: scans,
       // When its shelves were last photographed, and the latest spines read there.
       last_photo_at: (await one(
         `SELECT max(created_at) AS at FROM scans WHERE location_id = $1 AND source IN ('photo', 'video') AND status IN ('done', 'confirmed')`,

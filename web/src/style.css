@@ -135,8 +135,17 @@ input:not([type=checkbox]), textarea { width: 100%; font: inherit; padding: 11px
 .hero { width: 100%; max-height: 300px; object-fit: cover; border-radius: var(--radius); margin-top: 8px; }
 .desc { white-space: pre-line; }
 .books, .added, .activity, .review, .leaders { list-style: none; padding: 0; margin: 0; }
-.books li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.books img, .books .nocover { width: 54px; height: 80px; object-fit: cover; border-radius: 4px; flex: none; background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
+.books li { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.books li .meta { flex: 1; min-width: 0; }
+/* A book known only from its spine: the spine, turned level, the width of the row (SFR-LP-03). */
+.books .spine-strip { flex-basis: 100%; display: block; }
+.books .spine-strip img { width: 100%; height: auto; max-height: 110px; object-fit: contain; object-position: center; border-radius: 4px; background: #222; display: block; }
+.books .chip { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; font: inherit; font-size: .88rem; cursor: pointer; color: inherit; }
+.books .tag { display: inline-block; }
+.covers-card p:first-child { margin-top: 0; }
+.even-one { margin: 6px 0 10px; }
+.loc-actions + .even-one + .ls-more { margin-top: 0; }
+.books img, .books .nocover { width: 88px; height: 130px; object-fit: cover; border-radius: 4px; flex: none; background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
 .books .meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .books .meta .row { gap: 16px; margin-top: 4px; }
 .books .where { list-style: none; padding: 0; margin: 4px 0; font-size: .92rem; }

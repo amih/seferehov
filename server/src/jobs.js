@@ -21,7 +21,7 @@ export async function refreshDupes() {
   return { books: books.length, libraries: libs.length };
 }
 
-// Per library with books: how many need cover photos, and open spines no catalogue knew.
+// Per library with books: how many have no picture of their front cover, and open spines no catalogue knew.
 export async function refreshLibraryNeeds() {
   const libs = await many(`SELECT DISTINCT location_id AS id FROM sightings WHERE status = 'approved'`);
   let n = 0;
@@ -33,7 +33,7 @@ export async function refreshLibraryNeeds() {
           AND (i.decision IS NULL OR i.decision = 'later') AND i.created_at > now() - interval '60 days'`, [id]))[0].n;
     await q(`INSERT INTO library_needs(location_id, books, need_covers, open_spines, updated_at) VALUES ($1, $2, $3, $4, now())
              ON CONFLICT (location_id) DO UPDATE SET books = $2, need_covers = $3, open_spines = $4, updated_at = now()`,
-      [id, books.length, books.filter((b) => b.needs_covers).length, spines]);
+      [id, books.length, books.filter((b) => b.lacks_front).length, spines]);
     n++;
   }
   await q(`DELETE FROM library_needs WHERE updated_at < now() - interval '2 days'`);

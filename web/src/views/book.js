@@ -1,3 +1,4 @@
+import { reportSighting } from '../sighting.js';
 import { api } from '../api.js';
 import { navigate, backCloses } from '../nav.js';
 import { esc, timeAgo, toast, confirmDialog, getPosition } from '../ui.js';
@@ -37,9 +38,21 @@ export default async function bookView(root, [code, id], _q, fresh = false) {
     },
     back: `<a href="/l/${code}">${t('back.to', { name: esc(l.name || t('free_library')) })}</a>`,
     status: here ? `<p class="${present ? 'ok' : 'muted'}">${present ? t('book.here', { when: timeAgo(here.at) }) : t(here.kind === 'gone' ? 'loc.gone_when' : 'loc.taken_when', { when: timeAgo(here.at) })}</p>` : '',
-    actions: `${waiting?.others ? `<p class="waiting">👥 ${t('watch.waiting', { n: waiting.others, mine: waiting.mine })}</p>` : ''}
+    actions: `${present ? `<p class="row sighting-row"><button class="btn" data-kind="seen">${t('loc.still')}</button>
+        <button class="btn" data-kind="taken">${t('loc.took')}</button><button class="btn" data-kind="gone">${t('loc.gone')}</button></p>` : ''}
+      ${waiting?.others ? `<p class="waiting">👥 ${t('watch.waiting', { n: waiting.others, mine: waiting.mine })}</p>` : ''}
       ${present && !waiting?.mine ? '' : `<p class="row"><button class="btn" id="watch">${t(waiting?.mine ? 'watch.on' : 'watch.button')}</button></p>`}`,
-    wire: (el) => { const w = el.querySelector('#watch'); if (w) w.onclick = () => watchDialog({ book: { ...b, waiting }, code }); },
+    wire: (el) => {
+      const w = el.querySelector('#watch'); if (w) w.onclick = () => watchDialog({ book: { ...b, waiting }, code });
+      // Still here / I took it / not there: moved here from every row of the library page (SFR-LP-05).
+      const row = el.querySelector('.sighting-row');
+      if (row) row.onclick = async (e) => {
+        const btn = e.target.closest('button[data-kind]');
+        if (!btn) return;
+        const status = await reportSighting({ code, bookId: id, kind: btn.dataset.kind, title: esc(b.title), label: btn.textContent });
+        if (status === 'approved') bookView(root, [code, id], null, true);
+      };
+    },
   });
 }
 

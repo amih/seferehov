@@ -1,5 +1,7 @@
 import { api, getMe } from '../api.js';
-import { esc, getPosition, timeAgo, toast, avatarHtml, noStringsNote, confirmDialog, dialog } from '../ui.js';
+import { esc, getPosition, timeAgo, toast, avatarHtml, noStringsNote, dialog } from '../ui.js';
+import { reportSighting } from '../sighting.js';
+import { wireSummary } from './libsheet.js';
 import { navigate } from '../nav.js';
 import { t, lang } from '../i18n.js';
 import { rememberList } from '../pager.js';
@@ -22,6 +24,13 @@ export default async function locationView(root, [code], _query = null, preloade
   const busyScan = my_scans.find((x) => x.status === 'queued' || x.status === 'processing');
   const me = await getMe();
   const nav = `https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}`;
+  // A positive line: when its shelves were last photographed and how many books are known.
+  const coverage = [data.last_photo_at ? t('ls.photographed', { when: timeAgo(data.last_photo_at) })
+    : l.last_check ? '' : l.last_checked_at ? t('loc.checked', { when: timeAgo(l.last_checked_at) }) : t('ls.not_photographed'),
+  books.length ? t('loc.known', { n: books.length }) : ''].filter(Boolean).join(' · ');
+  const noFront = books.filter((b) => b.lacks_front).length;
+  const noBack = books.filter((b) => b.lacks_back).length;
+  const pts = data.cover_points ?? { front: 30, back: 40 };
 
   root.innerHTML = `
   <section class="page">
@@ -32,16 +41,22 @@ export default async function locationView(root, [code], _query = null, preloade
     ${l.status === 'removed' ? `<p class="note">${t('loc.removed')}</p>` : ''}
     ${l.restricted ? `<p class="note">${t('loc.restricted')}</p>` : ''}
     ${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}
-    <p class="muted">${l.last_check ? t('loc.checked_state', { when: timeAgo(l.last_check.at), state: t(`loc.state.${l.last_check.state}`) })
-      : l.last_checked_at ? t('loc.checked', { when: timeAgo(l.last_checked_at) }) : t('loc.not_checked')}
+    <p class="muted">${[coverage, l.last_check ? t('loc.checked_state', { when: timeAgo(l.last_check.at), state: t(`loc.state.${l.last_check.state}`) }) : '']
+      .filter(Boolean).join(' · ')}
       · ${t('loc.code')} <strong dir="ltr">${l.code}</strong>${l.source === 'osm' ? ` · ${t('loc.from_osm_html', { url: l.osm })}` : ''}</p>
     ${l.place ? `<p><a href="/p/${l.place.id}-${l.place.slug}">${esc(t('seo.place_h1', { inPlace: t('seo.in', (lang() === 'he' && l.place.name_he) || l.place.name) }))}</a></p>` : ''}
-    <div class="actions">
-      <a class="btn primary" href="/l/${l.code}/add">${t('loc.add_books')}</a>
-      <button class="btn" id="check">${t('loc.still_here')}</button>
-      <a class="btn" href="${nav}" target="_blank" rel="noopener">${t('loc.directions')}</a>
+    <div class="ls-actions loc-actions">
+      <a class="btn primary" href="/l/${l.code}/add">📷 ${t('ls.photo')}</a>
+      <a class="btn" href="${nav}" target="_blank" rel="noopener">🧭 ${t('ls.navigate')}</a>
+      <button type="button" class="btn ls-more-btn" aria-haspopup="true" aria-expanded="false" aria-label="${esc(t('ls.more'))}">⋯</button>
     </div>
-    <p class="row"><a class="btn" href="/l/${l.code}/edit">${t('loc.edit')}</a></p>
+    <p class="muted small even-one">${t('loc.even_one')}</p>
+    <ul class="ls-more" hidden>
+      <li><a href="/l/${l.code}/edit">${t('loc.edit')}</a></li>
+      <li><a href="/l/${l.code}/edit?removed=1">🚫 ${t('ls.gone')}</a></li>
+      <li><a href="/api/locations/${l.code}/sign?lang=${lang()}" target="_blank">🖨️ ${t('ls.sign')}</a></li>
+    </ul>
+    <p><button class="btn" id="check">${t('loc.still_here')}</button></p>
     ${my_pending ? `<p class="note">${t('loc.my_pending', { n: my_pending })}</p>` : ''}
     ${my_pending_edits ? `<p class="note">${t('loc.my_pending_edits', { n: my_pending_edits })}</p>` : ''}
     ${readyScan ? `<p><a class="btn primary" href="/l/${l.code}/check">${t('loc.scan_ready')}</a></p>`
@@ -59,21 +74,23 @@ export default async function locationView(root, [code], _query = null, preloade
 
     <h2>${t('loc.shelf')} <span class="count">${books.length}</span></h2>
     ${books.length ? '' : `<p class="muted">${t('loc.no_books')}</p>`}
-    ${books.some((b) => b.needs_covers) ? `<div class="note"><p>📷 ${t('loc.covers_invite', { n: books.filter((b) => b.needs_covers).length })}</p>
+    ${noFront || noBack ? `<div class="note covers-card"><p>📷 ${[noFront ? t('loc.covers_front', { n: noFront }) : '', noBack ? t('loc.covers_back', { n: noBack }) : '']
+      .filter(Boolean).join(t('loc.covers_and'))}. ${t('loc.covers_points', pts)}</p>
       <p><a class="btn primary small" href="/l/${l.code}/add">📸 ${t('capture.start')}</a></p></div>` : ''}
     <ul class="books">
       ${books.map((b) => `
         <li data-id="${b.id}"${Date.now() - new Date(b.last_seen) > STALE_MS ? ' class="stale"' : ''}>
-          <a href="/l/${l.code}/b/${b.id}" class="cover-link" data-book>${b.cover_url ? `<img src="${esc(b.cover_url)}" alt="" loading="lazy">` : '<div class="nocover">📖</div>'}</a>
+          ${b.img ? `<a href="/l/${l.code}/b/${b.id}" class="cover-link" data-book><img src="${esc(b.img)}" alt="" loading="lazy"></a>`
+            : b.spine ? '' : `<a href="/l/${l.code}/b/${b.id}" class="cover-link" data-book><div class="nocover">📖</div></a>`}
           <div class="meta">
             <a href="/l/${l.code}/b/${b.id}" class="title-link" data-book><strong>${esc(b.title)}</strong></a>
             <span>${esc(b.authors.join(', '))}${b.year ? ` · ${b.year}` : ''}</span>
-            <span class="muted">${t('loc.seen', { when: timeAgo(b.last_seen) })}</span>
-            ${b.needs_covers ? `<span class="muted small">📷 ${t('loc.needs_covers')}</span>` : ''}
-            ${b.missed_visits ? `<span class="muted small">❔ ${t('loc.missed', { n: b.missed_visits })}</span>` : ''}
+            <span class="muted small">${t('loc.seen', { when: timeAgo(b.last_seen) })}${b.lacks_front ? ` · <span title="${esc(t('loc.no_front'))}" aria-label="${esc(t('loc.no_front'))}">📷</span>` : ''}</span>
+            ${b.missed_visits ? `<span class="tag muted small" title="${esc(t('loc.missed', { n: b.missed_visits }))}">❔ ${t('loc.missed_tag')}</span>` : ''}
             ${b.waiting?.others ? `<span class="waiting">👥 ${t('watch.waiting', { n: b.waiting.others, mine: b.waiting.mine })}</span>` : ''}
-            <span class="row"><button class="link" data-kind="seen">${t('loc.still')}</button><button class="link" data-kind="taken">${t('loc.took')}</button><button class="link" data-kind="gone">${t('loc.gone')}</button></span>
+            <span class="row"><button class="chip" data-kind="taken">${t('loc.took')}</button></span>
           </div>
+          ${!b.img && b.spine ? `<a href="/l/${l.code}/b/${b.id}" class="spine-strip" data-book><img src="${esc(b.spine)}" alt="${esc(t('loc.spine_alt', { title: b.title }))}" loading="lazy"></a>` : ''}
         </li>`).join('')}
     </ul>
 
@@ -92,7 +109,6 @@ export default async function locationView(root, [code], _query = null, preloade
     ${activity.length ? `<h2>${t('loc.activity')}</h2><ul class="activity">${activity.map((a) =>
       `<li>${avatarHtml({ avatar: a.avatar, name: a.who }, 22)} ${t(`activity.${a.kind}_html`, { who: esc(a.who), title: esc(a.title) })} · ${timeAgo(a.created_at)}</li>`).join('')}</ul>` : ''}
 
-    <p class="muted small"><a href="/api/locations/${l.code}/sign?lang=${lang()}" target="_blank">${t('loc.print')}</a></p>
   </section>`;
 
   const needLogin = () => { if (!me) { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; return true; } };
@@ -136,22 +152,14 @@ export default async function locationView(root, [code], _query = null, preloade
     };
   }
 
+  wireSummary(root);
   root.querySelector('.books').onclick = async (e) => {
     const btn = e.target.closest('button[data-kind]');
-    if (!btn || needLogin()) return;
+    if (!btn) return;
     const li = btn.closest('li');
     const title = books.find((b) => String(b.id) === li.dataset.id)?.title ?? '';
-    if (!await confirmDialog(t(`loc.confirm_${btn.dataset.kind}`, { title: esc(title) }), btn.textContent)) return;
-    const form = new FormData();
-    form.append('book_id', li.dataset.id);
-    form.append('kind', btn.dataset.kind);
-    try { const p = await getPosition({ timeout: 8000 }); form.append('lat', p.lat); form.append('lon', p.lon); } catch {}
-    try {
-      const r = await api(`/api/locations/${code}/sightings`, { method: 'POST', form });
-      toast(t(r.sighting.status === 'approved' ? 'loc.thanks_updated' : 'loc.thanks_review'));
-      if (r.sighting.status === 'approved' && btn.dataset.kind !== 'seen') li.remove();
-      if (r.sighting.status === 'approved' && btn.dataset.kind === 'seen') { li.classList.remove('stale'); btn.remove(); }
-    } catch (err) { toast(err.message); }
+    const status = await reportSighting({ code, bookId: li.dataset.id, kind: btn.dataset.kind, title: esc(title), label: btn.textContent });
+    if (status === 'approved') li.remove();
   };
   return () => shots?.stop();
 }
