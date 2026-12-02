@@ -18,20 +18,25 @@ export function scrollToY(y) {
 }
 
 export function initFrame() {
-  const btn = document.getElementById('frame-btn');
-  if (!btn) return;
-  const show = () => {
-    const framed = document.documentElement.classList.contains('framed');
+  // The header's button, and the map's own (the map screen has no header; like Google Maps' map
+  // controls, it sits above ◎ at the bottom). Views that draw one call syncFrameButtons().
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.frame-btn, .fab-frame')) return;
+    const framed = document.documentElement.classList.toggle('framed');
+    try { localStorage.setItem(KEY, framed ? '0' : '1'); } catch { /* private mode: for this visit only */ }
+    syncFrameButtons();
+    window.dispatchEvent(new Event('resize')); // the map redraws for its new size
+  });
+  const show = syncFrameButtons;
+  show();
+  document.addEventListener('seferehov:lang', show);
+}
+
+export function syncFrameButtons() {
+  const framed = document.documentElement.classList.contains('framed');
+  for (const btn of document.querySelectorAll('.frame-btn, .fab-frame')) {
     btn.textContent = framed ? '⤢' : '⤡';
     btn.title = t(framed ? 'frame.max' : 'frame.phone');
     btn.setAttribute('aria-label', btn.title);
-  };
-  btn.onclick = () => {
-    const framed = document.documentElement.classList.toggle('framed');
-    try { localStorage.setItem(KEY, framed ? '0' : '1'); } catch { /* private mode: for this visit only */ }
-    show();
-    window.dispatchEvent(new Event('resize')); // the map redraws for its new size
-  };
-  show();
-  document.addEventListener('seferehov:lang', show);
+  }
 }

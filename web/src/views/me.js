@@ -46,7 +46,8 @@ export default async function meView(root, _, query) {
       <div><strong>${me.sightings}</strong><span>${t('stat.reports')}</span></div>
     </div>
     ${me.trust_level === 0 ? `<p class="muted small">${t('me.first')}</p>` : ''}
-    <h2>${t('watch.mine')}</h2>
+    <p class="row"><a class="btn" href="/books">📚 ${t('menu.mybooks')}</a> <a class="btn" href="/invite">💌 ${t('invite.menu')}</a></p>
+    <h2 id="watches-title">🔔 ${t('watch.mine')}</h2>
     <ul class="watches" id="watches"><li class="muted">${t('loading')}</li></ul>
     <p class="row">
       ${me.trust_level >= 2 ? `<a class="btn" href="/review">${t('me.review')}</a>` : ''}

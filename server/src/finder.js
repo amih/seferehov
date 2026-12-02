@@ -51,7 +51,7 @@ export async function searchBooks({ text, pos, km, lang, userId, genre = null, l
         WHERE s.status = 'approved'
         ORDER BY s.location_id, s.book_id, s.created_at DESC)
      SELECT lt.book_id, lt.kind IN ('seen', 'added') AS present, lt.created_at AS at, lt.score,
-            l.code, l.name, p.name AS place, p.name_he AS place_he,
+            l.code, l.name, p.name AS place, p.name_he AS place_he, ST_Y(l.geom::geometry) AS lat, ST_X(l.geom::geometry) AS lon,
             CASE WHEN $2::float8 IS NULL THEN NULL
                  ELSE ST_Distance(l.geom, ST_MakePoint($3::float8, $2::float8)::geography)::int END AS distance_m
        FROM latest lt JOIN locations l ON l.id = lt.location_id AND l.status = 'approved'
@@ -62,7 +62,7 @@ export async function searchBooks({ text, pos, km, lang, userId, genre = null, l
   const byBook = new Map();
   for (const r of rows) {
     const b = byBook.get(r.book_id) ?? { id: r.book_id, score: r.score, places: [] };
-    b.places.push({ code: r.code, name: r.name, place: placeLabel(r, lang), present: r.present, at: r.at, distance_m: r.distance_m });
+    b.places.push({ code: r.code, name: r.name, place: placeLabel(r, lang), present: r.present, at: r.at, distance_m: r.distance_m, lat: r.lat, lon: r.lon });
     byBook.set(r.book_id, b);
   }
   const list = [...byBook.values()];
@@ -106,6 +106,19 @@ export async function searchBooks({ text, pos, km, lang, userId, genre = null, l
   };
 }
 
+// Towns by the start of their name (Hebrew or English); only towns with a library unless `any`.
+export async function searchPlaces(q, { any = false, limit = 8 } = {}) {
+  const text = String(q ?? '').trim().slice(0, 60);
+  if (text.length < 2) return [];
+  const like = text.replace(/[\\%_]/g, '\\$&'); // the reader's % and _ are letters, not wildcards
+  return many(
+    `SELECT p.id, p.name, p.name_he, p.slug, p.country, ST_Y(p.geom::geometry) AS lat, ST_X(p.geom::geometry) AS lon
+       FROM places p
+      WHERE (p.name ILIKE $1 || '%' OR p.name_he LIKE $1 || '%')
+        AND ($2 OR EXISTS (SELECT 1 FROM locations l WHERE l.place_id = p.id AND l.status = 'approved'))
+      ORDER BY p.population DESC NULLS LAST LIMIT $3`, [like, any, limit]);
+}
+
 export default async function finderRoutes(app) {
   app.get('/api/books/search', {
     config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
@@ -123,17 +136,7 @@ export default async function finderRoutes(app) {
 
   // Towns with libraries, for "search around a town" when the reader does not share a
   // location; any=1: every town (where an offered book is).
-  app.get('/api/places/search', async (req) => {
-    const text = String(req.query.q ?? '').trim().slice(0, 60);
-    if (text.length < 2) return { places: [] };
-    const places = await many(
-      `SELECT p.id, p.name, p.name_he, p.country, ST_Y(p.geom::geometry) AS lat, ST_X(p.geom::geometry) AS lon
-         FROM places p
-        WHERE (p.name ILIKE $1 || '%' OR p.name_he LIKE $1 || '%')
-          AND ($2 OR EXISTS (SELECT 1 FROM locations l WHERE l.place_id = p.id AND l.status = 'approved'))
-        ORDER BY p.population DESC LIMIT 8`, [text, req.query.any === '1']);
-    return { places };
-  });
+  app.get('/api/places/search', async (req) => ({ places: await searchPlaces(req.query.q, { any: req.query.any === '1' }) }));
 
   app.get('/api/watches', { preHandler: requireUser() }, async (req) => ({
     watches: await many(

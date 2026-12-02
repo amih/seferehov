@@ -57,6 +57,14 @@ const PRESENT_BOOKS_SQL = `
    WHERE l.kind IN ('seen', 'added')
    ORDER BY l.created_at DESC`;
 
+// The latest spines read at this library (approved books, cut-outs good enough to show): the
+// strip in the map's sheet (web/src/views/mapsearch.js).
+const STRIP_SQL = `
+  SELECT DISTINCT ON (s.book_id) s.book_id, b.title, i.crop_path, s.created_at
+    FROM scan_items i JOIN sightings s ON s.id = i.sighting_id JOIN books b ON b.id = s.book_id
+   WHERE s.location_id = $1 AND s.status = 'approved' AND i.crop_path IS NOT NULL AND ${CROP_SHOWN_SQL}
+   ORDER BY s.book_id, s.created_at DESC`;
+
 async function locationByCode(code) {
   return one(
     `SELECT l.*, ST_Y(l.geom::geometry) AS lat, ST_X(l.geom::geometry) AS lon
@@ -195,6 +203,12 @@ export default async function locationRoutes(app) {
         place: loc.place_id ? await one('SELECT id, slug, name, name_he FROM places WHERE id = $1', [loc.place_id]) : null,
       },
       books, taken, activity, my_pending: pending.n, my_pending_edits: pending.edits, my_scans: scans,
+      // When its shelves were last photographed, and the latest spines read there.
+      last_photo_at: (await one(
+        `SELECT max(created_at) AS at FROM scans WHERE location_id = $1 AND source IN ('photo', 'video') AND status IN ('done', 'confirmed')`,
+        [loc.id]))?.at ?? null,
+      strip: (await many(`SELECT * FROM (${STRIP_SQL}) x ORDER BY created_at DESC LIMIT 10`, [loc.id]))
+        .map((r) => ({ book_id: r.book_id, title: r.title, crop: `/uploads/${r.crop_path}` })),
       // Books here waiting for a volunteer's quick check (help.js), for this reader.
       help_n: loc.status === 'approved' ? await helpCount(req.user, loc.id) : 0,
       spines: (await many(OPEN_SPINES_SQL, [loc.id])).map(({ crop_path, frame_path, user_id, ...i }) => ({

@@ -7,9 +7,13 @@ import { navigate } from '../nav.js';
 import { getPosition, shrinkImage, toast, privacyDialog } from '../ui.js';
 import { t, lang } from '../i18n.js';
 
-export default async function addLocationView(root) {
+// /add?at=lat,lon: a point chosen on the map (a long press, or "a new library here" in the
+// map's sheet): the library goes there unless the reader moves the pin.
+export default async function addLocationView(root, _, query) {
   const me = await getMe();
-  if (!me) return navigate('/login?next=/add', { replace: true });
+  if (!me) return navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, { replace: true });
+  const at = (query?.get('at') ?? '').split(',').map(Number);
+  const chosen = at.length === 2 && at.every(Number.isFinite) && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180 ? { lat: at[0], lon: at[1], accuracy: null } : null;
 
   root.innerHTML = `
   <section class="page">
@@ -63,12 +67,19 @@ export default async function addLocationView(root) {
     gpsText.textContent = t('addloc.moved');
   });
 
-  getPosition().then((p) => {
-    pos = p;
-    marker.setLatLng([p.lat, p.lon]).addTo(map);
-    map.setView([p.lat, p.lon], 18);
-    gpsText.textContent = t('addloc.found', { acc: Math.round(p.accuracy) });
-  }).catch((e) => { gpsText.textContent = t('addloc.tap', { msg: e.message }); });
+  if (chosen) {
+    pos = chosen;
+    marker.setLatLng([pos.lat, pos.lon]).addTo(map);
+    map.setView([pos.lat, pos.lon], 18);
+    gpsText.textContent = t('addloc.from_map');
+  } else {
+    getPosition().then((p) => {
+      pos = p;
+      marker.setLatLng([p.lat, p.lon]).addTo(map);
+      map.setView([p.lat, p.lon], 18);
+      gpsText.textContent = t('addloc.found', { acc: Math.round(p.accuracy) });
+    }).catch((e) => { gpsText.textContent = t('addloc.tap', { msg: e.message }); });
+  }
   map.on('click', (e) => {
     pos = { lat: e.latlng.lat, lon: e.latlng.lng, accuracy: null };
     marker.setLatLng(e.latlng).addTo(map);
