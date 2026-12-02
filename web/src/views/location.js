@@ -1,5 +1,5 @@
 import { api, getMe } from '../api.js';
-import { esc, getPosition, timeAgo, toast, avatarHtml, noStringsNote, dialog } from '../ui.js';
+import { esc, getPosition, timeAgo, toast, thanks, avatarHtml, noStringsNote, dialog } from '../ui.js';
 import { reportSighting } from '../sighting.js';
 import { bookPic } from '../bookpic.js';
 import { wireSummary } from './libsheet.js';
@@ -126,9 +126,9 @@ export default async function locationView(root, [code], _query = null, preloade
     e.target.disabled = true;
     try {
       const p = await getPosition();
-      await api(`/api/locations/${code}/check`, { method: 'POST', json: { ...p, state: ok } });
+      const r = await api(`/api/locations/${code}/check`, { method: 'POST', json: { ...p, state: ok } });
       if (ok === 'missing') { toast(t('loc.missing_next')); navigate(`/l/${code}/edit?removed=1`); return; }
-      toast(t('loc.thanks_checked'));
+      thanks(t('loc.thanks_checked'), { points: r.points });
     } catch (err) {
       toast(err.body?.error === 'too_far' ? t('loc.too_far') : err.message);
       e.target.disabled = false;

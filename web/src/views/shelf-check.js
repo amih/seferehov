@@ -1,6 +1,6 @@
 import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
-import { esc, toast, getPosition, timeAgo } from '../ui.js';
+import { esc, toast, getPosition, timeAgo, thanks } from '../ui.js';
 import { queueCount } from '../todo.js';
 import { t } from '../i18n.js';
 import { bookShots, coversTarget } from '../shots.js';
@@ -37,7 +37,12 @@ export default async function shelfCheckView(root, [code]) {
       body.innerHTML = `<p>${t('check.none')}</p><p><a class="btn primary" href="/l/${code}/add">📷 ${t('add3.photo')}</a></p>`;
       return;
     }
+    // Good news first (SFR-GW-03): what is still here and what is new, before anything else.
+    const good = [d.confirmed.length ? `✓ ${t('check.good_here', { n: d.confirmed.length })}` : '',
+      d.added + d.fresh.length ? `✨ ${t('check.good_new', { n: d.added + d.fresh.length })}` : ''].filter(Boolean);
     body.innerHTML = `
+      ${good.length ? `<p class="good-news">${good.join(' · ')}</p>` : ''}
+      ${!d.processing ? `<p class="muted small">${t('check.thanks')}</p>` : ''}
       ${d.processing ? `<p class="progress-line"><span class="spinner"></span> ${t('check.reading', { n: d.processing })}</p>` : ''}
       <h2>✓ ${t('check.confirmed')} <span class="count">${d.confirmed.length}</span></h2>
       ${d.confirmed.length ? `<ul class="check-confirmed">${d.confirmed.map((b) => `<li><a href="/l/${code}/b/${b.id}">${small(b)}<span dir="auto">${esc(b.title)}</span></a></li>`).join('')}</ul>`
@@ -50,15 +55,13 @@ export default async function shelfCheckView(root, [code]) {
           <p class="row"><button class="btn primary small" data-covers="${i.id}">📷 ${t('check.take_out')}</button>
             <a class="btn small" href="/queue">${t('check.as_read')}</a></p></li>`).join('')}</ul>`
         : `<p class="muted small">${t(d.processing ? 'check.wait' : 'check.fresh_none')}</p>`}
-      <h2>❓ ${t('check.missing')}${d.enough && !d.processing ? ` <span class="count">${d.missing.length}</span>` : ''}</h2>
-      ${!d.enough ? `<p>${t('check.more_photos', { n: d.photos, need: d.enoughPhotos })}</p><p><a class="btn" href="/l/${code}/add">📷 ${t('check.add_photos')}</a></p>`
-        : d.processing ? `<p class="muted small">${t('check.wait')}</p>`
-        : d.missing.length ? `<p>${t('check.missing_lead')}</p><ul class="check-missing books">${d.missing.map((b) => `<li data-id="${b.id}">${bookPic(b, { href: `/l/${code}/b/${b.id}` }).cover}
+      ${d.enough && !d.processing && d.missing.length ? `<h2>❔ ${t('check.missing')} <span class="count">${d.missing.length}</span></h2>
+        <p>${t('check.missing_lead')}</p><ul class="check-missing books">${d.missing.map((b) => `<li data-id="${b.id}">${bookPic(b, { href: `/l/${code}/b/${b.id}` }).cover}
             <div class="meta"><p dir="auto"><b>${esc(b.title)}</b>${b.authors?.length ? ` · ${esc(b.authors.join(', '))}` : ''}</p>
             <p class="muted small">${t('check.last_seen', { when: timeAgo(b.last_seen) })}</p>
-            <p class="row"><button class="btn small" data-kind="seen">${t('loc.still')}</button><button class="btn small danger" data-kind="gone">✕ ${t('loc.gone')}</button></p></div>
+            <p class="row"><button class="btn small" data-kind="seen">${t('loc.still')}</button><button class="btn small" data-kind="gone">${t('loc.gone')}</button></p></div>
             ${bookPic(b, { href: `/l/${code}/b/${b.id}` }).strip}</li>`).join('')}</ul>`
-        : `<p class="note">${t('check.missing_none')}</p>`}`;
+        : ''}`;
     const c = await queueCount().catch(() => null);
     if (c?.open + c?.later) body.insertAdjacentHTML('beforeend', `<p><a class="btn" href="/queue">📥 ${t('queue.link', c)}</a></p>`);
     if (d.processing && !stopped) timer = setTimeout(show, 8000);
@@ -82,7 +85,7 @@ export default async function shelfCheckView(root, [code]) {
     li.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     try {
       const r = await api(`/api/locations/${code}/sightings`, { method: 'POST', form });
-      toast(t(r.sighting.status === 'approved' ? 'loc.thanks_updated' : 'loc.thanks_review'));
+      thanks(t(r.sighting.status === 'approved' ? 'loc.thanks_updated' : 'loc.thanks_review'), { points: r.sighting.points });
       li.remove();
     } catch (err) { toast(err.message); li.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
   });

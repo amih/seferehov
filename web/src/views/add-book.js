@@ -19,6 +19,7 @@ export default async function addBookView(root, [code], query) {
   <section class="page">
     <p><a href="/l/${code}">${t('back.library')}</a></p>
     <h1>${t('addbook.title')}</h1>
+    <p class="lead-easy">${t('addbook.easy')}</p>
     <div class="seg" id="mode"><button data-k="seen">${t('addbook.mode_seen')}</button><button data-k="added">${t('addbook.mode_added')}</button></div>
     <div class="big-actions">
       <button class="big-btn primary" id="capture"><span>📸</span><b>${t('capture.start')}</b><small>${t('capture.start_note')}</small></button>
@@ -75,6 +76,7 @@ export default async function addBookView(root, [code], query) {
     const n = await captureFiles(e.target.files, request);
     e.target.value = '';
     if (n) { photos += n; toast(t('capture.sent', { n })); showQueue(); }
+    // (from the phone's gallery: the toast; the camera shows the thank-you card, capture.js)
   };
   const cam = captureShots({ panel: root.querySelector('#capture-panel'), request, onEnd: (n) => { photos += n; showQueue(); } });
   root.querySelector('#capture').onclick = async () => {

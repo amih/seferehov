@@ -143,6 +143,12 @@ input:not([type=checkbox]), textarea { width: 100%; font: inherit; padding: 11px
 .books .chip { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; font: inherit; font-size: .88rem; cursor: pointer; color: inherit; }
 .books .tag { display: inline-block; }
 .covers-card p:first-child { margin-top: 0; }
+/* Thanks and good news (SFR-GW) */
+.good-news { font-size: 1.1rem; font-weight: 700; color: var(--ok, #2e7d32); margin: 8px 0 4px; }
+.thanks-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
+.thanks-card p { margin: 4px 0; }
+.thanks-big { font-size: 1.1rem; font-weight: 700; }
+.lead-easy { font-size: 1.05rem; margin: 4px 0 12px; }
 .cam-icon { background: var(--card); border: 1px solid var(--line); border-radius: 50%; width: 36px; height: 36px; font-size: 1.1rem; cursor: pointer; vertical-align: middle; margin-inline-start: 6px; padding: 0; }
 .even-one { margin: 6px 0 10px; }
 .loc-actions + .even-one + .ls-more { margin-top: 0; }

@@ -1,6 +1,6 @@
 import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
-import { esc, getPosition, shrinkImage, toast, privacyDialog } from '../ui.js';
+import { esc, getPosition, shrinkImage, toast, thanks, privacyDialog } from '../ui.js';
 import { t } from '../i18n.js';
 
 export default async function editLocationView(root, [code], query) {
@@ -63,7 +63,7 @@ export default async function editLocationView(root, [code], query) {
         fd.append('lon', p.lon);
       }
       const { edit } = await api(`/api/locations/${code}/edits`, { method: 'POST', form: fd });
-      toast(t(edit.status === 'approved' ? 'edit.applied' : 'edit.sent'));
+      thanks(t(edit.status === 'approved' ? 'edit.applied' : 'edit.sent'), edit.status === 'approved' ? {} : { later: me.points?.edit });
       navigate(`/l/${code}`, { replace: true });
     } catch (err) {
       btn.disabled = false;

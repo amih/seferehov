@@ -109,8 +109,9 @@ export async function recordSighting({ user, loc, book, kind, distance, photoId 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, status`,
       [book.id, loc.id, user.id, kind, status, photoId, backPhotoId, distance],
     )).rows[0];
+    row.points = 0;
     if (status === 'approved') {
-      await awardSighting(db, { userId: user.id, locationId: loc.id, bookId: book.id, kind, sightingId: row.id });
+      row.points = await awardSighting(db, { userId: user.id, locationId: loc.id, bookId: book.id, kind, sightingId: row.id });
       await db.query('UPDATE locations SET last_checked_at = now() WHERE id = $1', [loc.id]);
     }
     return row;
@@ -282,7 +283,7 @@ export default async function locationRoutes(app) {
     const loc = await insertLocation(req.user, pos, { name, description, status, restricted, photoId: photo?.id ?? null,
       privacyFlag: privacy.flagged ? { reason: privacy.reason, snippets: privacy.snippets } : null });
     await noteNewLibrary(req.user, { id: loc.id, pos, photo, ipGeo: await geoOf(req.ip) }, { log: req.log }).catch((err) => req.log.warn({ err }, 'library signals'));
-    return { location: { code: loc.code, status: loc.status } };
+    return { location: { code: loc.code, status: loc.status, points: loc.points ?? 0 } };
   });
 
   // "I was here": the library is in good shape, messy, damaged, empty, or gone (the
@@ -296,6 +297,7 @@ export default async function locationRoutes(app) {
     }
     await notePosition(req.user, parseLatLon(req.body?.lat, req.body?.lon), 'check', { ref: loc.code, log: req.log }).catch(() => {});
     const state = CHECK_STATES.includes(req.body?.state) ? req.body.state : 'ok';
+    let points = 0;
     await tx(async (db) => {
       await db.query('UPDATE locations SET last_checked_at = now() WHERE id = $1', [loc.id]);
       await db.query('INSERT INTO location_checks(location_id, user_id, state) VALUES ($1, $2, $3)', [loc.id, req.user.id, state]);
@@ -304,9 +306,9 @@ export default async function locationRoutes(app) {
             AND created_at > now() - interval '1 day'`,
         [req.user.id, loc.id],
       )).rowCount;
-      if (!already) await award(db, { userId: req.user.id, points: POINTS.check, reason: 'check', refType: 'location', refId: loc.id });
+      if (!already) points = await award(db, { userId: req.user.id, points: POINTS.check, reason: 'check', refType: 'location', refId: loc.id });
     });
-    return { ok: true };
+    return { ok: true, points };
   });
 
   // One book at one library: every picture of it taken there, the large covers and
@@ -370,10 +372,18 @@ export default async function locationRoutes(app) {
     if (!book) return reply.code(404).send({ error: 'not_found' });
     const { fields, files } = await readForm(req);
     if (!files.photo && !files.back) return reply.code(400).send({ error: 'no_media' });
+    // Did these fill a gap? The first photo of a book's front or back earns points, as from the camera (approvals.js).
+    const lacked = await one('SELECT book_lacks_front($1) AS front, book_lacks_back($1) AS back', [book.id]);
     const photo = files.photo && await savePhoto(files.photo, { userId: req.user.id, kind: 'cover' });
     const back = files.back && await savePhoto(files.back, { userId: req.user.id, kind: 'back' });
     const distance = await distanceTo(loc.id, parseLatLon(fields.lat, fields.lon));
     const s = await recordSighting({ user: req.user, loc, book, kind: 'seen', distance, photoId: photo?.id, backPhotoId: back?.id });
+    if (s.status === 'approved') {
+      await tx(async (db) => {
+        if (lacked.front && photo) s.points += await award(db, { userId: req.user.id, points: POINTS.coverFront, reason: 'cover_front', refType: 'sighting', refId: s.id });
+        if (lacked.back && back) s.points += await award(db, { userId: req.user.id, points: POINTS.coverBack, reason: 'cover_back', refType: 'sighting', refId: s.id });
+      });
+    }
     return { sighting: s };
   });
 
@@ -474,9 +484,8 @@ function insertLocation(user, pos, { name = null, description = null, status, re
         if (err.code !== '23505' || attempt > 5) throw err; // code collision → retry
       }
     }
-    if (status === 'approved') {
-      await award(db, { userId: user.id, points: POINTS.location, reason: 'new_location', refType: 'location', refId: row.id });
-    }
+    row.points = status === 'approved'
+      ? await award(db, { userId: user.id, points: POINTS.location, reason: 'new_location', refType: 'location', refId: row.id }) : 0;
     return row;
   });
 }

@@ -1,7 +1,8 @@
 import { esc, shrinkImage } from './ui.js';
 import { photoFields } from './exif.js';
 import { startHints, rememberSession } from './hints.js';
-import { api } from './api.js';
+import { api, getMe } from './api.js';
+import { levelOf } from './levels.js';
 import { t } from './i18n.js';
 import { showNotes } from './notes.js';
 import { cameraLog } from './camlog.js';
@@ -541,7 +542,7 @@ export function captureShots({ panel, request: given, onEnd, screen = 'library',
     if (how === false) return;
     panel.hidden = !n;
     panel.innerHTML = n ? `${how === 'hidden' ? `<p class="shot-done">${t('burst.closed_hidden')}</p>` : ''}
-      <p class="shot-done shot-progress"></p><p class="shot-done">${t(guess ? 'capture.sent_guess' : 'capture.sent', { n })} <a href="/queue">${t('capture.queue')}</a></p>` : '';
+      <p class="shot-done shot-progress"></p>${await thanksCard(n, { guess, library: Boolean(request().code) })}` : '';
     if (n) follow(ids, end, panel.querySelector('.shot-progress'));
     onEnd?.(n);
   }
@@ -589,4 +590,19 @@ export async function captureFiles(files, request) {
   }
   if (picked.length) await enqueue(`/api/captures/${sid}/end`, { ...request(), n: picked.length }, {}, 'capture-end', { keepFailed: false });
   return picked.length;
+}
+
+// After sending (SFR-GW-02): thanks, what the photos will earn, the reader's level, and what
+// it does for the library. Partial is welcome: never what is still missing.
+async function thanksCard(n, { guess, library }) {
+  const me = await getMe().catch(() => null);
+  const p = me?.points;
+  const lv = me ? levelOf(me.karma) : null;
+  return `<div class="thanks-card shot-done">
+    <p class="thanks-big">🙏 ${t(guess ? 'capture.sent_guess' : 'capture.sent', { n })}</p>
+    ${p ? `<p>${t(library ? 'capture.earn_library' : 'capture.earn_home', { book: p.sighting, shelf: p.shelf })}</p>` : ''}
+    ${library ? `<p>📅 ${t('capture.fresh')}</p>` : ''}
+    ${lv ? `<p class="small"><span class="level-badge">${lv.level.badge}</span> ${t(`level.${lv.level.key}`)} · ${t('capture.karma', { n: me.karma })}${
+      lv.next ? ` · ${t('level.next', { n: lv.toNext, name: `${lv.next.badge} ${t(`level.${lv.next.key}`)}` })}` : ''}</p>` : ''}
+    <p><a href="/queue">${t('capture.queue')}</a></p></div>`;
 }

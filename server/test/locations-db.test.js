@@ -132,11 +132,13 @@ test('book reports: trusted on the spot → approved with points; far away → r
   const b = await h.book('Shelf one', ['A']);
   let r = await req(trusted, 'POST', `/api/locations/${loc.code}/sightings`, { book_id: b.id, kind: 'seen', ...here });
   assert.equal(r.json().sighting.status, 'approved');
+  assert.equal(r.json().sighting.points, 10, 'the points it earned, for the thank-you (SFR-GW-05)');
   r = await req(trusted, 'POST', `/api/locations/${loc.code}/sightings`, { title: 'Shelf two', author: 'B, C', ...here });
   assert.equal(r.json().sighting.status, 'approved');
   assert.deepEqual(r.json().book.authors, ['B', 'C']);
   r = await req(trusted, 'POST', `/api/locations/${loc.code}/sightings`, { title: 'Shelf three', kind: 'nonsense', ...here });
   assert.equal(r.json().sighting.status, 'approved');
+  assert.equal(r.json().sighting.points, 10 + 150, 'the third book: the shelf bonus too');
   const s = await one('SELECT kind FROM sightings WHERE id = $1', [r.json().sighting.id]);
   assert.equal(s.kind, 'seen', 'an unknown kind is "seen"');
   const shelf = await many(`SELECT points FROM karma_events WHERE user_id = $1 AND reason = 'shelf' AND ref_id = $2`, [trusted.id, loc.id]);
@@ -148,6 +150,7 @@ test('book reports: trusted on the spot → approved with points; far away → r
   // Without a position, or from 1 km away: waits for review.
   r = await req(trusted, 'POST', `/api/locations/${loc.code}/sightings`, { book_id: b.id, kind: 'taken' });
   assert.equal(r.json().sighting.status, 'pending');
+  assert.equal(r.json().sighting.points, 0, 'waiting for review: nothing yet');
   r = await req(trusted, 'POST', `/api/locations/${loc.code}/sightings`, { book_id: b.id, kind: 'taken', lat: 32.51, lon: 34.5 });
   assert.equal(r.json().sighting.status, 'pending');
   // No book: 404.
@@ -177,6 +180,7 @@ test('a cover photographed at the shelf: needs a picture; reported as seen with 
   assert.equal(r.statusCode, 200, r.body);
   const s = await one('SELECT status, photo_id, back_photo_id FROM sightings WHERE id = $1', [r.json().sighting.id]);
   assert.equal(s.status, 'approved');
+  assert.equal(r.json().sighting.points, 10 + 30 + 40, 'the book seen, its first front and its first back');
   assert.ok(s.photo_id && s.back_photo_id);
   const page = (await req(null, 'GET', `/api/locations/${loc.code}/books/${b.id}`)).json();
   assert.deepEqual(page.photos.map((p) => p.kind).sort(), ['back', 'cover']);
@@ -220,13 +224,17 @@ test('"I was here": only on the spot; points once a day', { skip }, async () => 
   const loc = await h.library({ lat: 32.7, lon: 34.3 });
   assert.equal((await req(trusted, 'POST', `/api/locations/${loc.code}/check`, { state: 'ok' })).json().error, 'too_far');
   assert.equal((await req(trusted, 'POST', `/api/locations/${loc.code}/check`, { lat: 32.71, lon: 34.3 })).statusCode, 422);
+  const pts = [];
   for (let i = 0; i < 2; i++) {
-    assert.equal((await req(trusted, 'POST', `/api/locations/${loc.code}/check`, { lat: 32.7, lon: 34.3, state: 'messy' })).statusCode, 200);
+    const r = await req(trusted, 'POST', `/api/locations/${loc.code}/check`, { lat: 32.7, lon: 34.3, state: 'messy' });
+    assert.equal(r.statusCode, 200);
+    pts.push(r.json().points);
   }
+  assert.deepEqual(pts, [50, 0], 'points once a day, and the answer says so');
   const checks = await many('SELECT state FROM location_checks WHERE location_id = $1', [loc.id]);
   assert.deepEqual(checks.map((c) => c.state), ['messy', 'messy']);
-  const pts = await many(`SELECT 1 FROM karma_events WHERE user_id = $1 AND reason = 'check' AND ref_id = $2`, [trusted.id, loc.id]);
-  assert.equal(pts.length, 1);
+  const given = await many(`SELECT 1 FROM karma_events WHERE user_id = $1 AND reason = 'check' AND ref_id = $2`, [trusted.id, loc.id]);
+  assert.equal(given.length, 1);
   assert.equal((await req(null, 'GET', `/api/locations/${loc.code}`)).json().location.last_check.state, 'messy');
 });
 

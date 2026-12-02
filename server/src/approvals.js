@@ -228,6 +228,7 @@ export async function autoConfirmKnown(scan) {
 // books listed here that none of them showed.
 const SESSION_HOURS = 3;
 const ENOUGH_PHOTOS = 3;
+const MISSING_COVERED = 0.5; // share of the listed books seen before any is called "maybe gone"
 export async function shelfCheck(user, loc) {
   const scans = await many(
     `SELECT id, status, media, created_at FROM scans
@@ -264,7 +265,13 @@ export async function shelfCheck(user, loc) {
     missing = (await many(PRESENT_BOOKS_SQL, [loc.id])).filter((b) => !shown.has(b.id) && !answered.has(b.id))
       .map(withPictures).map((b) => ({ id: b.id, title: b.title, authors: b.authors, cover_url: b.cover_url, img: b.img, spine: b.spine, last_seen: b.last_seen }));
   }
-  return { scans: scans.length, processing, photos, enough, enoughPhotos: ENOUGH_PHOTOS, confirmed, fresh, missing };
+  // Good news first (SFR-GW-03): books found that were not listed here yet.
+  const added = new Set(items.filter((i) => i.book_id && !i.auto && !['declined', 'skipped'].includes(i.decision)).map((i) => i.book_id)).size;
+  // "Maybe gone" only when the photos covered most of the books listed here: with a few shelves
+  // photographed, the rest were simply not photographed.
+  const covered = confirmed.length / Math.max(1, confirmed.length + missing.length);
+  if (covered < MISSING_COVERED) missing = [];
+  return { scans: scans.length, processing, photos, enough, enoughPhotos: ENOUGH_PHOTOS, confirmed, fresh, missing, added, covered };
 }
 
 // The same book is often found more than once: in two photos, in the video frames and

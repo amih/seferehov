@@ -198,3 +198,9 @@ export function nextLook(n, { base = 8000, max = 60_000 } = {}) {
     setTimeout(go, ms);
   });
 }
+
+// A thank-you with the points it earned (SFR-GW-05): "Thanks — updated. · +10 points 🎉"; when the
+// report waits for a reviewer, the points it will earn then (later: that number, or nothing).
+export function thanks(text, { points = 0, later = 0 } = {}) {
+  toast(points > 0 ? `${text} · ${t('thanks.plus', { n: points })}` : later > 0 ? `${text} · ${t('thanks.later', { n: later })}` : text);
+}

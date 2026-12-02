@@ -1,4 +1,4 @@
-import { config } from './config.js';
+import { config, POINTS } from './config.js';
 import { one, q } from './db.js';
 import { randomToken, sha256 } from './util.js';
 import { sendMail } from './mail.js';
@@ -200,6 +200,7 @@ export default async function authRoutes(app) {
         has_google: u.has_google, can_use_google_picture: Boolean(u.google_picture),
         notify_email: u.notify_email, notify_push: u.notify_push,
         ...stats,
+        points: POINTS, // what each kind of help earns: the thank-you messages and screen
       },
     };
   });

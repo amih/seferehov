@@ -93,7 +93,8 @@ test('shelfCheck: confirmed books, spines no catalogue knew, and (with enough ph
   r = await A.shelfCheck({ id: who.id }, l2);
   assert.equal(r.photos, 3);
   assert.equal(r.enough, true);
-  assert.deepEqual(r.missing.map((b) => b.title), ['Emma']);
+  assert.deepEqual(r.missing.map((b) => b.title), ['Emma'], 'half the listed books seen: enough to say "maybe gone"');
+  assert.equal(r.covered, 0.5);
   assert.ok(r.missing.every((b) => 'img' in b && 'spine' in b && !('spine_path' in b)), 'pictures for the list (SFR-LP-03)');
   assert.ok(r.confirmed.every((b) => 'img' in b && 'spine' in b));
   // Still reading a photo: not yet.

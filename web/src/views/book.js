@@ -1,7 +1,7 @@
 import { reportSighting } from '../sighting.js';
 import { api } from '../api.js';
 import { navigate, backCloses } from '../nav.js';
-import { esc, timeAgo, toast, confirmDialog, getPosition } from '../ui.js';
+import { esc, timeAgo, toast, thanks, confirmDialog, getPosition } from '../ui.js';
 import { t, lang } from '../i18n.js';
 import { watchDialog } from '../watch.js';
 import { pagerHtml, attachPager, loadBook } from '../pager.js';
@@ -33,7 +33,7 @@ export default async function bookView(root, [code, id], _q, fresh = false) {
       if (!p || distanceM(p, l) > NEAR_M) return null;
       return {
         target: () => ({ url: `/api/locations/${code}/books/${id}/photos`, fields: { lat: p.lat, lon: p.lon }, label: 'photo' }),
-        sent: (r) => { if (r?.sighting && r.sighting.status !== 'approved') toast(t('loc.thanks_review')); },
+        sent: (r) => { if (r?.sighting) thanks(t(r.sighting.status === 'approved' ? 'shots.thanks' : 'loc.thanks_review'), { points: r.sighting.points }); },
       };
     },
     back: `<a href="/l/${code}">${t('back.to', { name: esc(l.name || t('free_library')) })}</a>`,
@@ -193,8 +193,7 @@ function renderBook(root, { b, photos, texts, again, back, status, actions, wire
       box.hidden = false;
       // Saved on the phone and sent from there (queue.js); the page shows it once sent.
       shots = bookShots({ on: root, panel: root.querySelector('#shots'), target: save.target, sent: (r) => {
-        save.sent(r);
-        toast(t('book.photo_saved'));
+        save.sent(r); // the thank-you, with the points (SFR-GW-05)
         if (location.pathname === path) again();
         return '';
       } });

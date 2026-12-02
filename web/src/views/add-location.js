@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { api, getMe } from '../api.js';
 import { enqueue } from '../queue.js';
 import { navigate } from '../nav.js';
-import { getPosition, shrinkImage, toast, privacyDialog } from '../ui.js';
+import { getPosition, shrinkImage, toast, thanks, privacyDialog } from '../ui.js';
 import { t, lang } from '../i18n.js';
 
 // /add?at=lat,lon: a point chosen on the map (a long press, or "a new library here" in the
@@ -132,7 +132,7 @@ export default async function addLocationView(root, _, query) {
     sending = true; button.disabled = true;
     try {
       const { location: l } = await api('/api/locations', { method: 'POST', form: fd });
-      toast(t(l.status === 'approved' ? 'addloc.added_live' : 'addloc.added_review'));
+      thanks(t(l.status === 'approved' ? 'addloc.added_live' : 'addloc.added_review'), l.status === 'approved' ? { points: l.points } : { later: me?.points?.location });
       navigate(`/l/${l.code}`, { replace: true });
     } catch (e) {
       sending = false; button.disabled = false;
