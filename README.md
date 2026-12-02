@@ -2,12 +2,16 @@
 
 **https://seferehov.com**: a shared map of free street libraries (book boxes, little free libraries, shelves in lobbies and parks) and of home bookshelves, with the books on them right now. Hebrew first, English too. It installs as an app on any phone (PWA).
 
-<p align="center">
-  <img src="docs/screenshots/map.png" width="200" alt="The map of street libraries in Israel, with a search box at the top">
-  <img src="docs/screenshots/search.png" width="200" alt="Search results: two books, shown on the map and in a list with their spines">
-  <img src="docs/screenshots/library.png" width="200" alt="A street library's page: its photo, when it was last photographed, how many books are known">
-  <img src="docs/screenshots/books.png" width="200" alt="Books in the library, each shown by its spine as cut out of a shelf photo">
-</p>
+<table>
+  <tr>
+    <td><img src="docs/screenshots/map.png" width="380" alt="The map of street libraries in Israel, with a search box at the top"></td>
+    <td><img src="docs/screenshots/search.png" width="380" alt="Search results: two books, shown on the map and in a list with their spines"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/library.png" width="380" alt="A street library's page: its photo, when it was last photographed, how many books are known"></td>
+    <td><img src="docs/screenshots/books.png" width="380" alt="Books in the library, each shown by its spine as cut out of a shelf photo"></td>
+  </tr>
+</table>
 
 Photograph a shelf. Local AI models, all on one 8 GB graphics card from 2016, cut out each spine, read it, check the title against free public catalogues and add the books to the map. Everything is volunteer goodwill: one shelf, one photo, one book helps.
 
