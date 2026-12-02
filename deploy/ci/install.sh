@@ -60,6 +60,9 @@ if [[ ! -f "$conf" ]]; then
 MAIL_ENV=
 # Who gets it (empty = the first address of ADMIN_EMAILS in that file).
 MAIL_TO=
+# A green "tests (home server)" status on GitHub for each commit that passed: a fine-grained
+# token for this repository only, with "Commit statuses: read and write". Empty = none.
+STATUS_TOKEN=
 EOF
 fi
 echo "server side ready: ~/git/seferehov.git"
