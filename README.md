@@ -17,8 +17,6 @@
 
 Photograph a shelf. Local AI models, all on one 8 GB graphics card from 2016, cut out each spine, read it, check the title against free public catalogues and add the books to the map. Everything is volunteer goodwill: one shelf, one photo, one book helps.
 
-Full feature list, hardware and measurements: [docs/FEATURES.md](docs/FEATURES.md) ([PDF](docs/FEATURES.pdf)). Version history with benchmark numbers: [docs/VERSIONS.md](docs/VERSIONS.md). Roadmap: [docs/UX_REDESIGN_PLAN.md](docs/UX_REDESIGN_PLAN.md) and the [issues](https://github.com/amih/seferehov/issues) (epics are titled `SFR-xx`).
-
 ## What readers can do
 
 - **Find a book**: search by title or author and see which libraries nearby have it.
