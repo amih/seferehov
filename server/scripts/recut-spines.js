@@ -3,7 +3,8 @@
 // neighbour's edge, a slice of shelf, or only part of the spine.
 // Which ones: cut before the cutter (spot.by empty), or more than a quarter blank, or short and
 // wide (shown nowhere), or declined as 'cutout', or tagged trim / angle / cut_off in
-// /admin/spine-check. Never outlines drawn by the admin, never one cut again already.
+// /admin/spine-check. Never outlines drawn by the admin, never one cut again already, never a
+// duplicate merged into another item (the same photo sent twice: Ami, 2 Dec 2026, items 253 and 334).
 // How: the shelf photo as kept (scan-keep/<scan>/<frame>.jpg, upright) goes to the cutter
 // (vision.js cutSpines, the same call a scan makes); each old outline takes the new rectangle
 // that overlaps it most (each rectangle to one book, best overlaps first; IoU >= 0.5 and at least
@@ -41,7 +42,7 @@ const items = await many(`
   SELECT i.id, i.scan_id, i.frame_path, i.crop_path, i.crop_shape, i.spot, i.decision, i.decline_why,
          coalesce(b.title, i.title) AS title, a.answer,
          i.crop_path IS NOT NULL AND coalesce(i.spot->>'by', '') <> 'admin' AND NOT i.spot ? 'recut'
-           AND (i.decision IS DISTINCT FROM 'declined' OR i.decline_why = 'cutout')
+           AND (i.decision IS NULL OR i.decision NOT IN ('declined', 'merged') OR i.decline_why = 'cutout')
            AND (i.spot->>'by' IS NULL OR (i.crop_shape->>'blank')::real >= $1 OR (i.crop_shape->>'ratio')::real < $2
                 OR i.decline_why = 'cutout' OR a.answer = ANY($3)) AS wanted
     FROM scan_items i JOIN scans s ON s.id = i.scan_id
