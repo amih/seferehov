@@ -134,8 +134,14 @@ function renderBook(root, { b, photos, texts, again, back, status, actions, wire
     ${pics.length ? `<div class="gallery">${pics.map((p, i) => `
       <figure class="${p.wide ? 'wide' : ''}"><button class="pic" data-i="${i}" aria-label="${esc(p.label)}"><img src="${esc(p.url)}" alt="" loading="${i ? 'lazy' : 'eager'}"></button><figcaption>${esc(p.label)}</figcaption></figure>`).join('')}</div>
       ${pics.length > 1 ? `<p class="muted small center">${t('book.swipe', { n: pics.length })}</p>` : ''}` : '<div class="nocover big">📖</div>'}
+    ${!b.details_pending && photoSaver ? (() => {
+      // Only the back missing: the 📷 is on the "no back cover text" line below instead.
+      const k = !pics.length ? (!b.back_url && !latest('back') ? 'book.no_covers' : 'book.no_front') : null;
+      // A small 📷 beside what is missing: the camera for both covers; the server sorts out
+      // which photo is which side, and drops ones that are not this book's cover (coverside.js).
+      return k ? `<p class="note missing-covers">${t(k)} <button type="button" class="cam-icon" data-new="both" aria-label="${esc(t('book.take_covers'))}" title="${esc(t('book.take_covers'))}">📷</button></p>` : '';
+    })() : ''}
     <div class="add-photos" hidden>
-      ${!b.back_url && !latest('back') ? `<p class="note">${t(pics.length ? 'book.no_back' : 'book.no_covers')}</p>` : !pics.length ? `<p class="note">${t('book.no_front')}</p>` : ''}
       <p class="row"><button class="btn ${!b.back_url && !latest('back') ? '' : 'small'}" data-new="front">📷 ${t('book.new_front')}</button>
         <button class="btn ${!b.back_url && !latest('back') ? 'primary' : 'small'}" data-new="back">📷 ${t('book.new_back')}</button></p></div>
     <div class="shots" id="shots" hidden></div>
@@ -145,7 +151,8 @@ function renderBook(root, { b, photos, texts, again, back, status, actions, wire
     ${status}
     <div id="where-box"></div>
     ${b.description ? `<h2>${t('book.blurb')}</h2><p class="desc blurb" dir="auto">${esc(b.description)}</p>`
-      : b.details_pending ? `<p class="progress-line small"><span class="spinner"></span> ${t('book.looking')}</p>` : `<p class="muted small">${t('book.no_blurb')}</p>`}
+      : b.details_pending ? `<p class="progress-line small"><span class="spinner"></span> ${t('book.looking')}</p>` : `<p class="muted small missing-covers">${t('book.no_blurb')}${photoSaver && !latest('back') && !b.back_url
+        ? ` <button type="button" class="cam-icon" data-new="both" aria-label="${esc(t('book.take_back'))}" title="${esc(t('book.take_back'))}">📷</button>` : ''}</p>`}
     ${[['front', 'seo.book_front_text'], ['back', 'seo.book_back_text']].filter(([k]) => texts?.[k]).map(([k, label]) =>
       `<details class="cover-text-box"${k === 'back' && !b.description ? ' open' : ''}><summary>${t(label)}</summary><p class="desc" dir="auto">${esc(texts[k])}</p></details>`).join('')}
     ${actions}
@@ -171,7 +178,16 @@ function renderBook(root, { b, photos, texts, again, back, status, actions, wire
   // one than what is shown (cut out and straightened on the server).
   let shots = null;
   if (photoSaver && !b.details_pending) {
-    photoSaver().then((save) => {
+    const saving = photoSaver();
+    // The 📷 beside "no back cover text": the camera when the reader can photograph it here,
+    // otherwise where they can (at the library, or from My books).
+    for (const cam of root.querySelectorAll('.missing-covers .cam-icon')) cam.onclick = async () => {
+      const save = await saving;
+      if (!save) { toast(t('book.covers_where')); return; }
+      root.querySelector('.add-photos').hidden = true;
+      shots?.start({});
+    };
+    saving.then((save) => {
       if (!save || location.pathname !== path) return;
       const box = root.querySelector('.add-photos');
       box.hidden = false;

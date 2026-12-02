@@ -143,6 +143,7 @@ input:not([type=checkbox]), textarea { width: 100%; font: inherit; padding: 11px
 .books .chip { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; font: inherit; font-size: .88rem; cursor: pointer; color: inherit; }
 .books .tag { display: inline-block; }
 .covers-card p:first-child { margin-top: 0; }
+.cam-icon { background: var(--card); border: 1px solid var(--line); border-radius: 50%; width: 36px; height: 36px; font-size: 1.1rem; cursor: pointer; vertical-align: middle; margin-inline-start: 6px; padding: 0; }
 .even-one { margin: 6px 0 10px; }
 .loc-actions + .even-one + .ls-more { margin-top: 0; }
 .books img, .books .nocover { width: 88px; height: 130px; object-fit: cover; border-radius: 4px; flex: none; background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }

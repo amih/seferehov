@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { unlink } from 'node:fs/promises';
 import { config } from './config.js';
 import { one, q } from './db.js';
+import { checkCoverPhoto } from './coverside.js';
 
 // Cover photos are saved as taken, then cropped here one at a time in the background
 // (the vision model takes ~10 s): new files (the old URLs stay cached for a month),
@@ -24,6 +25,8 @@ export function cropPhotoLater(photoId, buffer, log = console) {
     while (jobs.length) {
       const job = jobs.shift();
       try { await cropPhoto(job.photoId, job.buffer); } catch (err) { log.warn?.({ err, photo: job.photoId }, 'cover crop failed'); }
+      // Then which side it shows, and whether it is the right book (coverside.js).
+      try { await checkCoverPhoto(job.photoId, { log, original: job.buffer }); } catch (err) { log.warn?.({ err, photo: job.photoId }, 'cover side check failed'); }
     }
     running = false;
   })();

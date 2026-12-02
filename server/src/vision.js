@@ -347,6 +347,29 @@ export async function coverCorners(buffer) {
   return pts.length === 4 ? pts : null;
 }
 
+// Which side of a book a reader's cover photo shows, and the title and author printed on it
+// (server/src/coverside.js decides from those whether it is the book it was taken for: the
+// model's own yes/no said "yes" to another book's cover in the trial of 2 Dec 2026).
+const SIDES = ['front', 'back', 'spine', 'inside', 'not_a_book'];
+export const COVER_SIDE_PROMPT = `This photo shows one side of a book. Answer with JSON only:
+{"side": "front" | "back" | "spine" | "inside" | "not_a_book", "title": "<the book's title as printed on it, or empty>", "author": "<the author's name as printed on it, or empty>", "readable": "yes" | "no"}
+front = the front cover (title, author, usually a picture). back = the back cover (a blurb, a barcode, a price, the publisher). spine = only the narrow spine. inside = an inside page. Copy the title and author exactly as printed, in their own language and letters; on a back cover, only if they are printed there. readable = the printed text is sharp and large enough to read.`;
+export async function coverSide(buffer) {
+  const jpeg = await sharp(buffer).rotate().resize(1280, 1280, { fit: 'inside' }).jpeg({ quality: 88 }).toBuffer();
+  const t0 = Date.now();
+  const out = await generate(jpeg, COVER_SIDE_PROMPT, 200);
+  let a = {};
+  try { a = JSON.parse(out.match(/\{[\s\S]*\}/)[0]); } catch { /* not JSON: unsure */ }
+  const str = (v) => (typeof v === 'string' ? v.trim().slice(0, 300) : '');
+  const r = {
+    side: SIDES.includes(a.side) ? a.side : 'unsure',
+    title: str(a.title), author: str(a.author),
+    readable: a.readable === 'yes' ? true : a.readable === 'no' ? false : null,
+  };
+  await step('cover-side', { model: config.vision.model, prompt: COVER_SIDE_PROMPT, answer: out, ...r, ms: Date.now() - t0 }, { image: jpeg });
+  return r;
+}
+
 // jpeg: one picture, or several (the model sees them in order: "image 1", "image 2").
 export async function generate(jpeg, prompt, numPredict) {
   const images = Array.isArray(jpeg) ? jpeg : [jpeg];
