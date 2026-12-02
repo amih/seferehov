@@ -7,16 +7,13 @@
 <table>
   <tr>
     <td><img src="docs/screenshots/map.png" width="380" alt="The map of street libraries in Israel, with a search box at the top"></td>
-    <td><img src="docs/screenshots/search.png" width="380" alt="Search results: two books, shown on the map and in a list with their spines"></td>
+    <td><img src="docs/screenshots/find-a-book.gif" width="380" alt="Finding a book on a phone: typing a title on the map, the library that has it, then its books shown by their spines"></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/library.png" width="380" alt="A street library's page: its photo, when it was last photographed, how many books are known"></td>
     <td><img src="docs/screenshots/books.png" width="380" alt="Books in the library, each shown by its spine as cut out of a shelf photo"></td>
   </tr>
 </table>
-
-<p align="center"><img src="docs/screenshots/find-a-book.gif" width="320" alt="Finding a book on a phone: typing a title on the map, the library that has it, then its books shown by their spines"><br>
-<sub>Finding a book: search on the map, open the library that has it, scroll its shelf.</sub></p>
 
 Photograph a shelf. Local AI models, all on one 8 GB graphics card from 2016, cut out each spine, read it, check the title against free public catalogues and add the books to the map. Everything is volunteer goodwill: one shelf, one photo, one book helps.
 
