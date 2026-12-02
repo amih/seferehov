@@ -266,7 +266,7 @@ input:not([type=checkbox]), textarea { width: 100%; font: inherit; padding: 11px
 .q.medium, .q-medium .qline { color: #9a6b12; }
 .q.low, .q-low .qline { color: #b3392f; }
 .scan-items li.q-low { background: rgb(179 57 47 / .05); }
-.scan-items .fields img.crop { width: 100%; height: auto; max-height: 60px; object-fit: contain; border-radius: 4px; border: 1px solid var(--line); background: var(--line); display: block; }
+.scan-items .fields img.crop { width: 100%; height: auto; max-height: 110px; object-fit: contain; border-radius: 4px; border: 1px solid var(--line); background: var(--line); display: block; }
 
 /* Add books: three big ways in */
 .big-actions { display: grid; gap: 12px; margin: 16px 0; }
@@ -332,6 +332,9 @@ body:has(.decide) .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .gallery .pic { display: block; width: 100%; padding: 0; border: 0; background: var(--line); border-radius: var(--radius); overflow: hidden; cursor: zoom-in; }
 .gallery img { display: block; width: 100%; height: 52vh; object-fit: contain; }
 .gallery figure.wide img { height: auto; max-height: 30vh; }
+/* A spine cut-out: the whole width of the screen (SFR-SP-03). */
+.gallery figure.spine { flex-basis: 100%; }
+.gallery figure.spine img { max-height: 40vh; }
 .gallery figcaption { font-size: .85rem; color: var(--muted); text-align: center; margin-top: 4px; }
 .center { text-align: center; }
 .book-page .ok { color: var(--green); font-weight: 600; }

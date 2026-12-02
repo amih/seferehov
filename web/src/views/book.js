@@ -123,7 +123,7 @@ function renderBook(root, { b, photos, texts, again, back, status, actions, wire
     ...photos.filter((p) => p.kind === 'back').map((p) => ({ url: p.url, label: t('book.pic_back_here', { when: timeAgo(p.at) }) })),
     ...(b.front_url || b.cover_url ? [{ url: b.front_url || b.cover_url, label: t('book.pic_front') }] : []),
     ...(b.back_url ? [{ url: b.back_url, label: t('book.pic_back') }] : []),
-    ...photos.filter((p) => p.kind === 'spine').map((p) => ({ url: p.url, label: t('book.pic_spine', { when: timeAgo(p.at) }), wide: true })),
+    ...photos.filter((p) => p.kind === 'spine').map((p) => ({ url: p.url, label: t('book.pic_spine', { when: timeAgo(p.at) }), wide: true, spine: true })),
     ...photos.filter((p) => p.kind === 'shelf').map((p) => ({ url: p.url, label: t('book.pic_shelf', { when: timeAgo(p.at) }), wide: true })),
   ];
 
@@ -132,7 +132,7 @@ function renderBook(root, { b, photos, texts, again, back, status, actions, wire
     <p>${back}</p>
     ${pagerHtml()}
     ${pics.length ? `<div class="gallery">${pics.map((p, i) => `
-      <figure class="${p.wide ? 'wide' : ''}"><button class="pic" data-i="${i}" aria-label="${esc(p.label)}"><img src="${esc(p.url)}" alt="" loading="${i ? 'lazy' : 'eager'}"></button><figcaption>${esc(p.label)}</figcaption></figure>`).join('')}</div>
+      <figure class="${p.wide ? 'wide' : ''}${p.spine ? ' spine' : ''}"><button class="pic" data-i="${i}" aria-label="${esc(p.label)}"><img src="${esc(p.url)}" alt="" loading="${i ? 'lazy' : 'eager'}"></button><figcaption>${esc(p.label)}</figcaption></figure>`).join('')}</div>
       ${pics.length > 1 ? `<p class="muted small center">${t('book.swipe', { n: pics.length })}</p>` : ''}` : '<div class="nocover big">📖</div>'}
     ${!b.details_pending && photoSaver ? (() => {
       // Only the back missing: the 📷 is on the "no back cover text" line below instead.

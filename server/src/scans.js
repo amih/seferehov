@@ -1,6 +1,6 @@
 import { createWriteStream } from 'node:fs';
 import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import sharp from 'sharp';
 import { config } from './config.js';
@@ -37,7 +37,7 @@ export const BLURB = /\b(international|national|world(wide)?|global|times|#\s?1)
 export const MEDIA_DIR = resolve(process.env.SCAN_DIR || join(config.uploadDir, '..', 'scan-media'));
 // Re-encoded copies (no EXIF/GPS) of what was read and of the photos and video as sent
 // (orig-N), kept a while so a better reader can go over them again (scripts/rescan.js).
-const KEEP_DIR = join(MEDIA_DIR, '..', 'scan-keep');
+export const KEEP_DIR = join(MEDIA_DIR, '..', 'scan-keep');
 const KEEP_DAYS = 365;
 // Scans with a declined or corrected reading: their copies and trace, kept for good, to
 // see where reading goes wrong.
@@ -533,12 +533,18 @@ export async function cropShape(jpeg) {
 // Short, wide cuts holding several books are kept for reading but not shown (confidence.js).
 export const badCrop = (shape) => (shape && shape.blank >= BAD_BLANK ? 1 : 0);
 
-// The cut-out spine, so the user can compare it with what we read.
+// The cut-out spine, so the user can compare it with what we read. Up to 2400×600 (SFR-SP-01,
+// 2 Dec 2026; 1200×300 before): the cutter's cut-outs are at the photo's full size, and the
+// small titles and authors read on a phone held sideways or zoomed in.
+export const CROP_SIZE = [2400, 600];
 async function saveCropThumb(jpeg, scanId, n) {
   const month = new Date().toISOString().slice(0, 7);
-  const rel = `${month}/scan-${scanId.slice(0, 8)}-c${n}.webp`;
-  await mkdir(join(config.uploadDir, month), { recursive: true });
-  await sharp(jpeg).resize(1200, 300, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toFile(join(config.uploadDir, rel));
+  return saveCrop(jpeg, `${month}/scan-${scanId.slice(0, 8)}-c${n}.webp`);
+}
+// rel: a new name every time (/uploads/ is cached for 30 days).
+export async function saveCrop(jpeg, rel) {
+  await mkdir(join(config.uploadDir, dirname(rel)), { recursive: true });
+  await sharp(jpeg).resize(CROP_SIZE[0], CROP_SIZE[1], { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toFile(join(config.uploadDir, rel));
   return rel;
 }
 
