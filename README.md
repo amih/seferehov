@@ -37,21 +37,21 @@ All models run locally on the app's own server; no paid APIs. Details, numbers a
 
 ```mermaid
 flowchart TD
-  A["Shelf photo or short video<br/>from a reader's phone"] --> B["Spine cutter: StairsCutter<br/>(YOLO11n-OBB, trained here)"]
-  B --> C["Fitter: each cut moved to the book's own edges<br/>(MobileNetV3-Small, trained here)"]
-  C --> D{"ScoutReader 2 reads it<br/>(Qwen3-VL 2B + LoRA, fine-tuned here)<br/>A catalogue knows the reading,<br/>and PaddleOCR sees at least half of it?"}
+  A["📷 Shelf photo or video"] --> B["Spine cutter<br/>StairsCutter"]
+  B --> C["Fitter<br/>edges of each book"]
+  C --> D{"ScoutReader 2<br/>settled it?"}
   D -- "yes" --> G
-  D -- "no" --> E["Qwen3-VL 8B reads the cut-out,<br/>both ways up"]
-  E --> F["PaddleOCR Hebrew confirms the reading<br/>(Surya checks again; Tesseract breaks up/down ties;<br/>a guard against the wrong script)"]
-  F --> G["Is it a real book? Local Open Library copy, Hebrew title index,<br/>National Library of Israel, Google Books, a web check"]
-  G --> H{"Confidence score<br/>(rules calibrated on readers' decisions)"}
-  H -- "75 or more" --> I["Approved automatically"]
-  H -- "below 75" --> J["The reader's queue: approve or fix"]
-  I --> K["On the library's page and the map,<br/>shown by its spine"]
+  D -- "no" --> E["Qwen3-VL 8B<br/>reads the spine"]
+  E --> F["PaddleOCR<br/>confirms the text"]
+  F --> G["Catalogues<br/>is it a real book?"]
+  G --> H{"Confidence<br/>75 or more?"}
+  H -- "yes" --> I["Approved<br/>automatically"]
+  H -- "no" --> J["Reader's queue<br/>approve or fix"]
+  I --> K["📚 On the map,<br/>shown by its spine"]
   J --> K
 ```
 
-Since 1 Dec 2026 every spine ScoutReader 2 settles is also read by Qwen3-VL 8B, to measure how often they agree before the big model is skipped.
+ScoutReader 2 settles a spine when a catalogue knows its reading and PaddleOCR sees at least half of it on the cut-out. Since 1 Dec 2026 every settled spine is also read by Qwen3-VL 8B, to measure how often they agree before the big model is skipped.
 
 | Step | Model or rule | Made for this app? |
 |---|---|---|
