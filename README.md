@@ -43,8 +43,8 @@ ScoutReader 2 settles a spine when a catalogue knows its reading and PaddleOCR s
 
 | Step | Model or rule | Made for this app? |
 |---|---|---|
-| Cut out each spine | YOLO11n-OBB spine cutter ([spines/](spines/)) + an edge fitter (MobileNetV3-Small) | trained on synthetic shelves and real cut-outs |
-| Fast first reading | ScoutReader 2: Qwen3-VL 2B + LoRA ([fastread/](fastread/)) | fine-tuned on Hebrew spine lines |
+| Cut out each spine | StairsCutter, a YOLO11n-OBB spine cutter ([spines/](spines/), [on Hugging Face](https://huggingface.co/amih/stairscutter)) + an edge fitter (MobileNetV3-Small) | trained on synthetic shelves and real cut-outs |
+| Fast first reading | ScoutReader 2: Qwen3-VL 2B + LoRA ([fastread/](fastread/), [on Hugging Face](https://huggingface.co/amih/scoutreader-2)) | fine-tuned on Hebrew spine lines |
 | Hebrew text recognition | PaddleOCR Hebrew ([ocr/](ocr/)), with a guard against made-up text | ready-made |
 | Reading the rest | Qwen3-VL 8B via Ollama ([server/src/vision.js](server/src/vision.js)) | ready-made, prompts written for spines |
 | Which way is up, which script | scores from both readings, Tesseract to break ties | rules |
@@ -80,7 +80,7 @@ account. More, and how to run it for development: [docs/GETTING_STARTED.md](docs
 | [The scan pipeline](docs/SCAN_PIPELINE.md) | What happens to a shelf photo, step by step |
 | [Versions](docs/VERSIONS.md) | Each version with its benchmark numbers |
 | [The fixed-9 benchmark](bench/fixed-9/README.md) | 9 shelf photos, 58 checked books: score your own shelf reader (`npm run bench:score`) |
-| [Seferehov spines v1](https://github.com/amih/seferehov/releases/tag/spines-v1) | 655 real book spines (526 Hebrew), turned level, with the approved title and author; CC BY 4.0 |
+| Seferehov spines v1 ([Hugging Face](https://huggingface.co/datasets/amih/seferehov-spines), [release](https://github.com/amih/seferehov/releases/tag/spines-v1)) | 655 real book spines (526 Hebrew), turned level, with the approved title and author; CC BY 4.0 |
 | [Testing and pushing](docs/TESTING.md) | The test gate on the home server, pull requests, coverage |
 | [Production](docs/PRODUCTION.md) | The server, deploying, how installed apps update |
 | [Data sources and licences](docs/DATA_SOURCES.md) | Catalogues, map data and their licences |
