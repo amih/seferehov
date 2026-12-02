@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem (private)
+    url: https://github.com/amih/seferehov/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: Seferehov, the app
+    url: https://seferehov.com
+    about: The live app (Hebrew and English).

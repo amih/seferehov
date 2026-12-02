@@ -63,7 +63,21 @@ One home server runs everything: nginx, the API (systemd `seferehov`, port 3870)
 
 ## Testing and pushing
 
-Push to the home server, not to GitHub: `git push tv master`. The server's git repo
+Every change goes through a pull request (from 2 Dec 2026):
+
+```sh
+git switch -c fix-missing-covers          # a branch per change, from an up-to-date master
+# ... commit ...
+git push tv fix-missing-covers            # the home server tests it, then sends it to GitHub
+gh pr create --fill --body "Closes #20"   # the pull request, linked to its issue
+git switch master && git merge --ff-only fix-missing-covers   # (rebase first if master moved)
+git push tv master                        # master moves to the tested commit; GitHub marks the PR merged
+```
+
+The merge is a fast-forward, so `master` gets exactly the commit that passed (already tested:
+the push is instant). GitHub's merge button is not used: it would make a new, untested commit.
+
+Push to the home server, not to GitHub. The server's git repo
 (`deploy/ci/`) runs every check on the pushed commit before it accepts the push, and its output
 streams back to your terminal:
 
