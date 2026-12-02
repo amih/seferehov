@@ -13,6 +13,8 @@
     "dev:server": "npm -w server run dev",
     "dev:web": "npm -w web run dev",
     "demo": "node demo/run.mjs",
+    "bench": "node bench/run.mjs",
+    "bench:score": "node bench/score.mjs",
     "build": "npm -w web run build",
     "lint": "eslint .",
     "hooks": "git config core.hooksPath .githooks",

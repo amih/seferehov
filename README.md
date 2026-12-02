@@ -79,6 +79,7 @@ account. More, and how to run it for development: [docs/GETTING_STARTED.md](docs
 | [Features](docs/FEATURES.md) ([PDF](docs/FEATURES.pdf)) | Every feature, model and rule, the hardware and the measurements |
 | [The scan pipeline](docs/SCAN_PIPELINE.md) | What happens to a shelf photo, step by step |
 | [Versions](docs/VERSIONS.md) | Each version with its benchmark numbers |
+| [The fixed-9 benchmark](bench/fixed-9/README.md) | 9 shelf photos, 58 checked books: score your own shelf reader (`npm run bench:score`) |
 | [Testing and pushing](docs/TESTING.md) | The test gate on the home server, pull requests, coverage |
 | [Production](docs/PRODUCTION.md) | The server, deploying, how installed apps update |
 | [Data sources and licences](docs/DATA_SOURCES.md) | Catalogues, map data and their licences |

@@ -11,3 +11,6 @@ server/scan-trace/
 spines/models/
 coverage/
 demo/data/
+bench/fixed-9/photos/
+bench/fixed-9/photos.tar.gz
+bench/fixed-9/readings.json

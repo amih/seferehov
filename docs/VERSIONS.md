@@ -4,7 +4,7 @@ Major steps of Seferehov, each with a git tag (`v0.N`) on its last commit. The a
 version (date and commit, e.g. `2026.11.23.063605-c73b48a`) on the Settings page.
 
 Shelf-reading numbers come from the lab's benchmark: the same 9 shelf photos with 58 approved books,
-frozen on 23 Nov 2026 as **fixed-9** (lab `bench/fixed-9`). "s per book" = seconds per photo × 9 / books
+frozen on 23 Nov 2026 as **fixed-9**, public since 2 Dec 2026 ([`bench/fixed-9`](../bench/fixed-9/README.md): the photos, the answers and the scorer). "s per book" = seconds per photo × 9 / books
 found. Earlier runs used smaller sets (7 photos / 46 books, 8 / 53) and are marked as such.
 
 | Version | Date | Name | What it brought | Shelf reading (lab benchmark) |
