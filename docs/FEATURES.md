@@ -1,6 +1,6 @@
 ---
 title: "ספרחוב · Seferehov — features, hardware and capacity"
-date: "Updated 2026-12-01"
+date: "Updated 2026-12-02"
 ---
 
 # What it is
