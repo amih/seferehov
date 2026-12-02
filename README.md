@@ -99,7 +99,7 @@ Full logs: `~/ci-logs/<sha>.log` on the server (the last 50).
   end, then the report, as the gate counts it); `npm run test:coverage -- --unit` for the unit
   tests alone. When coverage went up, raise the baseline:
   `node deploy/ci/coverage.mjs coverage/lcov.info deploy/ci/coverage-baseline.json --update`.
-- GitHub Actions (`.github/workflows/test.yml`) still runs the same tests on GitHub after each push.
+- Nothing runs on GitHub's machines: the home server's gate is the only test run.
 
 ## How updates reach installed apps
 

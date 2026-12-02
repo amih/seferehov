@@ -63,6 +63,7 @@ Evidence:
   - In the half sheet, a list grouped as "ספרים" (each with its nearest library and distance) / "ספריות" / "מקומות".
   - Tapping a result moves the map and opens it.
   - A "חיפוש באזור הזה" button appears after the map is panned, as in Google Maps. It replaces the km chips.
+  - **Later (Ami, 2 Dec 2026):** the old search page's filters and sorting come back as advanced options behind ⋯ next to the search box.
   - `/search?...` deep links open the map with the search filled in; the old page is retired.
 - **One tap on a library** opens the sheet at half height with its details: name, book count, when last photographed, a strip of its latest shelf photo or spines, and 3 buttons:
   - 📷 צילום מדף

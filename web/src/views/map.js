@@ -13,6 +13,8 @@ import { watchDialog } from '../watch.js';
 import { mountSearchBox, searchApi, resultsHtml } from './mapsearch.js';
 import { loadLibrary, librarySummaryHtml, wireSummary } from './libsheet.js';
 import locationView from './location.js';
+import { syncFrameButtons } from '../frame.js';
+import { installOfferHtml, wireInstallOffer } from '../install.js';
 
 const VIEW_KEY = 'seferehov:mapView';
 export const COMIC_KEY = 'seferehov:comicSeen'; // set when the comic was opened
@@ -73,6 +75,7 @@ export default function mapView(root, _, query) {
   root.innerHTML = `
     <div id="map"></div>
     <button class="ms-area" hidden>🔍 ${t('ms.area')}</button>
+    <button class="fab-frame" type="button"></button>
     <button class="fab-locate" title="${t('map.locate')}" aria-label="${t('map.locate')}">◎</button>
     <div class="fab-row"><button class="fab-cam" aria-label="${esc(t('map.camera'))}">📸 ${t('map.camera')}</button></div>
     <div class="cam-sheet" hidden><button class="sheet-x" aria-label="${esc(t('menu.close'))}">✕</button>
@@ -348,15 +351,26 @@ export default function mapView(root, _, query) {
     try { seen = !!localStorage.getItem(COMIC_KEY); } catch {}
     sheet.content(`<h2 class="sheet-title" id="home-title">${t('home.title')}</h2>
       <ul class="home-list">
+        ${installOfferHtml()}
         ${seen ? '' : `<li><a href="/comic">📖 ${t('comic.hint')} <b>${t('comic.hint_go')}</b></a></li>`}
         <li id="new-here" hidden><a href="/add">➕ ${t('ls.new_here')}</a></li>
         <li class="muted small">💡 ${t('home.long_press')}</li>
         <li><a href="/places">🌍 ${t('menu.places')}</a></li>
         <li><a href="/about">ℹ️ ${t('menu.about')}</a></li>
       </ul>`);
+    wireInstallOffer(sheet.body);
     homeTitle();
     newHere();
   }
+  // Chrome's install event can come after the sheet was drawn.
+  const onInstallReady = () => {
+    if (!root.isConnected) { document.removeEventListener('seferehov:install-ready', onInstallReady); return; }
+    const list = sheet.body.querySelector('#home-title') && sheet.body.querySelector('.home-list');
+    if (!list || list.querySelector('.install-offer')) return;
+    list.insertAdjacentHTML('afterbegin', installOfferHtml());
+    wireInstallOffer(sheet.body);
+  };
+  document.addEventListener('seferehov:install-ready', onInstallReady);
   function homeTitle() {
     const el = sheet.body.querySelector('#home-title');
     if (!el) return;
@@ -458,6 +472,7 @@ export default function mapView(root, _, query) {
       where: 'map.locate', path: location.pathname, version: __APP_VERSION__ })], { type: 'application/json' }));
   }
   root.querySelector('.fab-locate').onclick = () => locate(true);
+  syncFrameButtons();
   // Where the reader is: on opening the app the map moves there; coming back to the map from another screen of the
   // app moves only the blue dot. A link to a place or a search keeps its view.
   const firstQ = (query?.get('q') ?? '').trim();

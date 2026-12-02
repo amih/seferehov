@@ -61,7 +61,7 @@ header.top {
 .menu-btn { background: transparent; color: #fff; border: 0; font-size: 1.6rem; line-height: 1; padding: 2px 4px; cursor: pointer; }
 .menu-back { position: fixed; inset: 0; z-index: 3000; background: rgb(0 0 0 / .35); }
 .menu { position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: min(300px, 85vw); background: var(--card); color: var(--ink); padding: calc(12px + env(safe-area-inset-top)) 12px 16px; overflow-y: auto; box-shadow: 4px 0 18px rgb(0 0 0 / .25); }
-.menu .x, .install-banner .x { background: transparent; border: 0; font-size: 1.3rem; cursor: pointer; color: inherit; }
+.menu .x, .install-banner .x, .install-offer .x { background: transparent; border: 0; font-size: 1.3rem; cursor: pointer; color: inherit; }
 .menu ul { list-style: none; padding: 0; margin: 8px 0; }
 .menu a { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; font-size: 1.05rem; }
 .menu a:hover, .menu a:focus { background: var(--paper); outline: none; }
@@ -269,6 +269,10 @@ input:not([type=checkbox]), textarea { width: 100%; font: inherit; padding: 11px
 .decoded.isbn { font: 700 1.4rem/1.3 ui-monospace, monospace; letter-spacing: .04em; }
 /* The approve buttons and the barcode camera need the bottom of the screen. */
 body:has(.decide) .install-banner, body:has(.scanner.live) .install-banner { display: none; }
+/* On the map the offer is a line in the sheet instead (installOfferHtml), so nothing covers the sheet. */
+body.full .install-banner { display: none; }
+.install-offer { display: flex; align-items: center; gap: 8px; }
+.install-offer .link { flex: 1; text-align: start; font-size: inherit; }
 .book-card .ok { color: var(--green); font-weight: 600; }
 .book-card .nocover { width: 64px; height: 90px; display: flex; align-items: center; justify-content: center; background: var(--line); border-radius: 4px; font-size: 1.8rem; flex: none; }
 
@@ -825,8 +829,13 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
    frame the screen scrolls in #view, and position: fixed parts (header, buttons, the decide bar) keep to the frame. */
 .frame-btn { display: none; background: transparent; color: #fff; border: 0; font-size: 1.35rem; line-height: 1; padding: 2px 6px; cursor: pointer; opacity: .85; }
 .frame-btn:hover { opacity: 1; }
+/* The map's own ⤢ (no header there): above ◎, as in Google Maps' map controls. Wide screens only. */
+.fab-frame { display: none; position: absolute; z-index: 500; right: 16px; bottom: calc(var(--sheet-h, 0px) + 70px); transition: bottom .25s ease;
+  width: 46px; height: 46px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: var(--card); color: var(--ink); font-size: 1.35rem;
+  box-shadow: 0 3px 12px rgb(0 0 0 / .25); }
 @media (min-width: 900px) and (min-height: 600px) {
   .frame-btn { display: inline-block; }
+  .fab-frame { display: block; }
   html.framed { background: #d3d3d3; height: 100%; overflow: hidden; }
   html.framed body {
     position: relative; width: 480px; height: min(940px, calc(100vh - 48px)); margin: 24px auto;
@@ -881,7 +890,7 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .ms-none { padding: 10px 14px; color: var(--muted); }
 .ms-icon { flex: none; width: 1.6em; text-align: center; font-size: 1.2rem; }
 .ms-area { position: absolute; z-index: 790; top: calc(70px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 9px 16px; border: 0; border-radius: 99px; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; box-shadow: 0 2px 10px rgb(0 0 0 / .25); cursor: pointer; white-space: nowrap; }
-.sheet-full .fab-row, .sheet-full .fab-locate, .sheet-full .ms-area { display: none; }
+.sheet-full .fab-row, .sheet-full .fab-locate, .sheet-full .fab-frame, .sheet-full .ms-area { display: none; }
 
 .sheet { position: absolute; z-index: 850; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--card); color: var(--ink); border-radius: 18px 18px 0 0; box-shadow: 0 -2px 14px rgb(0 0 0 / .2); padding-bottom: env(safe-area-inset-bottom); transition: height .25s ease; }
 .sheet.dragging { transition: none; }
