@@ -24,7 +24,7 @@ export default async function loginView(root, _, query) {
       <label>${t('login.email')} <input type="email" dir="ltr" name="email" required autocomplete="email" inputmode="email"></label>
       <button class="btn primary big">${t('login.send')}</button>
     </form>
-    <p class="muted small">${t('login.privacy')}</p>
+    <p class="muted small">${t('login.privacy')} <a href="/privacy">${t('privacy.page_title')}</a></p>
   </section>`;
   root.querySelector('#f').onsubmit = async (e) => {
     e.preventDefault();

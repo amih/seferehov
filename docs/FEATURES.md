@@ -399,6 +399,11 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
 
 **What the scraper did** (checked 30 Nov 2026): nothing written: all 9 readers, 7 libraries added by readers, 90 scans (all by signed-in readers) and 494 book reports are real; there are no library changes. Its only effect was the automatic-name tries (27 of the 28 that day), now limited to signed-in readers.
 
+## Privacy page and covers from our own server (3 Dec 2026)
+- **`/privacy`** (Hebrew and English, `web/src/privacy-text.js`, shown by the app and rendered by the server for search engines; linked from About and the sign-in page): what is collected with and without an account, how long it is kept, what is public, which outside services receive what, and how to ask for data or an account to be deleted (by e-mail, answered within 30 days). Written from the code; change it with the code.
+- **Covers no longer load from other sites:** catalogue covers in `books.cover_url` (Open Library, the National Library) are copied to `/uploads/covers/<id>-cover.webp` every 30 minutes (`details.js cacheCovers`, `jobs.js`), so a reader's browser never sends its IP address to a catalogue. A link that is not a picture is dropped. Only the map tiles (OpenFreeMap) still load from outside.
+- The sign-in note and About now say what the offers relay does (a seller receives the buyer's e-mail to answer) and that photos and spines are published as open data only with the photographer's permission.
+
 ## Measured accuracy (2026-10-21)
 
 On 60 synthetic Hebrew back covers with known text, word accuracy was:

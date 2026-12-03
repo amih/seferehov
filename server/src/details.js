@@ -8,7 +8,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { config } from './config.js';
-import { one, q } from './db.js';
+import { many, one, q } from './db.js';
 import { normalizeDanacode } from './util.js';
 import { nliRecords, marcFields, control } from './books.js';
 import { politeFetch } from './polite.js';
@@ -105,6 +105,33 @@ async function keep(url, bookId, side) {
     await sharp(buf).rotate().resize(1200, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(join(config.uploadDir, rel));
     return `/uploads/${rel}?v=${Date.now().toString(36)}`;
   } catch { return null; }
+}
+
+// Book covers from catalogues (books.cover_url) are copied to our own uploads, so a reader's
+// browser never loads a picture from another site, which would hand it the reader's IP address
+// (privacy, Ami 3 Dec 2026). A cover that turns out not to be a picture is dropped; one that
+// cannot be fetched now is tried again on the next run.
+export async function cacheCovers(limit = 50) {
+  const rows = await many(`SELECT id, cover_url FROM books WHERE cover_url ~ '^https?://' ORDER BY id DESC LIMIT $1`, [limit]);
+  let kept = 0, dropped = 0;
+  for (const b of rows) {
+    let buf;
+    try { buf = await get(b.cover_url, 'buffer'); } catch { break; } // the catalogue is busy: later
+    if (!buf) continue;
+    let local = null;
+    try {
+      const { width } = await sharp(buf).metadata();
+      if (buf.length >= 1000 && width >= 40) {
+        const rel = `covers/${b.id}-cover.webp`;
+        await mkdir(join(config.uploadDir, 'covers'), { recursive: true });
+        await sharp(buf).rotate().resize(600, 900, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(join(config.uploadDir, rel));
+        local = `/uploads/${rel}?v=${Date.now().toString(36)}`;
+      }
+    } catch { /* not a picture */ }
+    await q('UPDATE books SET cover_url = $2 WHERE id = $1 AND cover_url = $3', [b.id, local, b.cover_url]);
+    if (local) kept++; else dropped++;
+  }
+  return { kept, dropped, left: rows.length - kept - dropped };
 }
 
 async function lookUp(book) {

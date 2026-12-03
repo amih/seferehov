@@ -5,6 +5,7 @@ import { many, q, tx } from './db.js';
 import { PAIRS_SQL, LOCATION_PAIRS_SQL } from './duplicates.js';
 import { PRESENT_BOOKS_SQL } from './locations.js';
 import { autoTrustAll } from './trust.js';
+import { cacheCovers } from './details.js';
 
 const JOB_HOURS = 24;
 
@@ -55,4 +56,9 @@ export function runJobs(log) {
 export function startJobs(log) {
   setTimeout(() => runJobs(log), 60_000).unref(); // a minute after start, out of the way of the restart
   setInterval(() => runJobs(log), JOB_HOURS * 3600_000).unref();
+  // Catalogue covers copied to our own uploads every 30 minutes (details.js cacheCovers).
+  const covers = () => cacheCovers().then((r) => r.kept + r.dropped && log.info(r, 'covers copied'))
+    .catch((err) => log.error({ err }, 'job: covers'));
+  setTimeout(covers, 120_000).unref();
+  setInterval(covers, 30 * 60_000).unref();
 }

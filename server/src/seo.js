@@ -23,6 +23,7 @@ import { BOOK_REVIEWS_SQL, READER_REVIEWS_SQL, QUESTIONS, hasText } from './revi
 import { OFFERS_SQL } from './offers.js';
 import { nliCredit, nliRecordUrl } from './books.js';
 import { translate } from '../../web/src/i18n.js';
+import { privacyHtml } from '../../web/src/privacy-text.js';
 import { comicHtml, comicText, comicImages, COMIC_CARD } from '../../web/src/comic.js';
 import { levelOf } from '../../web/src/levels.js';
 
@@ -749,6 +750,7 @@ function aboutPage(lng, T) {
       <h2>${T('who.title')}</h2><p>${T('who.body')}</p>
       <p>${T('contact.body')} <a href="mailto:ami@seferehov.com">ami@seferehov.com</a></p>
       <p><a href="${withLang('/places', lng)}">${T('seo.places_h1')}</a></p>
+      <p><a href="${withLang('/privacy', lng)}">${T('privacy.link')}</a></p>
       <p class="small">${T('who.footnote')}</p>`,
     jsonld: [breadcrumbs([[T('app.name'), '/'], [T('about.title'), '/about']])],
   };
@@ -792,6 +794,11 @@ async function renderPath(path, lng) {
   let m;
   if (path === '/') return homePage(lng, T);
   if (path === '/about') return aboutPage(lng, T);
+  if (path === '/privacy') return {
+    title: `${T('privacy.page_title')} | ${T('app.name')}`, description: T('privacy.link'),
+    html: `<h1>${T('privacy.page_title')}</h1>${privacyHtml(lng)}`,
+    jsonld: [breadcrumbs([[T('app.name'), '/'], [T('privacy.page_title'), '/privacy']])],
+  };
   if (path === '/comic') return comicPage(lng, T);
   if (path === '/places') return placesPage(lng, T);
   if ((m = path.match(/^\/c\/([a-z]{2})$/i))) return countryPage(lng, T, m[1]);
@@ -877,7 +884,7 @@ async function sitemapPages() {
        UNION ALL SELECT m.user_id, m.public_at FROM my_books m WHERE ${PUBLIC_MY_BOOK}) x ON x.user_id = u.id
       WHERE u.screen_name IS NOT NULL GROUP BY u.id ORDER BY u.id`);
   return urlset([
-    urlEntry('/'), urlEntry('/about'), urlEntry('/comic').replace('</url>', `${comicImages('he').map((im) => `<image:image><image:loc>${config.baseUrl}${im.src}</image:loc></image:image>`).join('')}</url>`), urlEntry('/places'), `  <url><loc>${config.baseUrl}/en</loc></url>`,
+    urlEntry('/'), urlEntry('/about'), urlEntry('/privacy'), urlEntry('/comic').replace('</url>', `${comicImages('he').map((im) => `<image:image><image:loc>${config.baseUrl}${im.src}</image:loc></image:image>`).join('')}</url>`), urlEntry('/places'), `  <url><loc>${config.baseUrl}/en</loc></url>`,
     ...readers.map((u) => urlEntry(readerPath(u), u.lastmod)),
     ...countries.map((c) => urlEntry(`/c/${c.cc.toLowerCase()}`)),
     ...places.map((p) => urlEntry(placePath(p), p.lastmod)),
