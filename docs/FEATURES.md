@@ -404,6 +404,11 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
 - **Covers no longer load from other sites:** catalogue covers in `books.cover_url` (Open Library, the National Library) are copied to `/uploads/covers/<id>-cover.webp` every 30 minutes (`details.js cacheCovers`, `jobs.js`), so a reader's browser never sends its IP address to a catalogue. A link that is not a picture is dropped. Only the map tiles (OpenFreeMap) still load from outside.
 - The sign-in note and About now say what the offers relay does (a seller receives the buyer's e-mail to answer) and that photos and spines are published as open data only with the photographer's permission.
 
+## Messages only through the app, and 90-day limits (3 Dec 2026)
+- **No reader gets another reader's e-mail address.** A message about an offered book is saved (`offer_messages.to_user`) and its recipient gets an e-mail that a message is waiting, with no address and no reply-to; both sides read and answer at **`/messages`** (linked from the profile; `GET/POST /api/messages`, answers only inside a conversation that exists, the same daily limit). Before, the seller's e-mail carried the buyer's address as reply-to.
+- **Forgotten after 90 days** (daily job `forgetOldPlaces`): new readers' exact positions (`user_positions`), where library photos were taken (`photos.exif_geom`) and gallery photos' GPS (`capture_shots`). The distance to the library stays. **Review photos** (`scan-review/`, declined or corrected readings) are deleted after 90 days (`purgeReview`, every 6 hours). The privacy page says so.
+- Readers deleting their own data in the app: issue #112.
+
 ## Measured accuracy (2026-10-21)
 
 On 60 synthetic Hebrew back covers with known text, word accuracy was:

@@ -41,6 +41,16 @@ export async function refreshLibraryNeeds() {
   return n;
 }
 
+// Privacy (Ami, 3 Dec 2026): readers' exact positions (kept to catch fake reports from new readers)
+// and the places where photos were taken are forgotten after 90 days; the distance to the library stays.
+export const FORGET_DAYS = 90;
+export async function forgetOldPlaces(days = FORGET_DAYS) {
+  const positions = (await q(`DELETE FROM user_positions WHERE at < now() - make_interval(days => $1)`, [days])).rowCount;
+  const photos = (await q(`UPDATE photos SET exif_geom = NULL WHERE exif_geom IS NOT NULL AND created_at < now() - make_interval(days => $1)`, [days])).rowCount;
+  const shots = (await q(`UPDATE capture_shots SET photo_lat = NULL, photo_lon = NULL WHERE photo_lat IS NOT NULL AND created_at < now() - make_interval(days => $1)`, [days])).rowCount;
+  return { positions, photos, shots };
+}
+
 let running = null;
 export function runJobs(log) {
   running ??= (async () => {
@@ -48,7 +58,8 @@ export function runJobs(log) {
     const dupes = await refreshDupes().catch((err) => log.error({ err }, 'job: duplicates'));
     const libs = await refreshLibraryNeeds().catch((err) => log.error({ err }, 'job: library needs'));
     const trusted = await autoTrustAll(log).catch((err) => log.error({ err }, 'job: auto trust'));
-    log.info({ ms: Date.now() - t, dupes, libs, trusted }, 'daily jobs done');
+    const forgot = await forgetOldPlaces().catch((err) => log.error({ err }, 'job: forget old places'));
+    log.info({ ms: Date.now() - t, dupes, libs, trusted, forgot }, 'daily jobs done');
   })().finally(() => { running = null; });
   return running;
 }

@@ -22,8 +22,8 @@ const he = `
 <ul>
 <li><strong>כניסה:</strong> כתובת מייל, או חשבון Google (אז Google מעבירה אלינו את המייל ואת תמונת הפרופיל, ואנחנו שומרים עותק של התמונה). הכינוי שבחרתם והתמונה מוצגים לאחרים. המייל לא מוצג.</li>
 <li><strong>הגנה מספאם:</strong> בהרשמה, בכניסה ובביקור האחרון נשמרים כתובת ה־IP, המקום המשוער שלה (מדינה ועיר, לפי נתוני DB-IP בשרת שלנו) וסוג הדפדפן.</li>
-<li><strong>מיקום:</strong> כששולחים צילום או דיווח מספרייה, הטלפון שולח את המיקום שלו, ונשמר המרחק מהספרייה (דיווח מרחוק נבדק לפני שהוא מתפרסם). אצל קוראים חדשים נשמר גם המיקום עצמו, גם כשמצלמים בבית, כדי לזהות דיווחים מזויפים. הוא לא מוצג לאף אחד. את המקומות שסימנתם כבית הטלפון שומר אצלו.</li>
-<li><strong>תמונות מהגלריה:</strong> האפליקציה קוראת מתי ואיפה צולמו, כדי לדעת אם צולמו ליד הספרייה. המיקום הזה לא מוצג לאף אחד, ולא נשמר לתמונות מהבית.</li>
+<li><strong>מיקום:</strong> כששולחים צילום או דיווח מספרייה, הטלפון שולח את המיקום שלו, ונשמר המרחק מהספרייה (דיווח מרחוק נבדק לפני שהוא מתפרסם). אצל קוראים חדשים נשמר גם המיקום עצמו, גם כשמצלמים בבית, כדי לזהות דיווחים מזויפים. הוא לא מוצג לאף אחד, ונמחק אחרי 90 יום. את המקומות שסימנתם כבית הטלפון שומר אצלו.</li>
+<li><strong>תמונות מהגלריה:</strong> האפליקציה קוראת מתי ואיפה צולמו, כדי לדעת אם צולמו ליד הספרייה. המיקום הזה לא מוצג לאף אחד, לא נשמר לתמונות מהבית, ונמחק אחרי 90 יום.</li>
 <li><strong>התראות:</strong> מייל, והתראות לטלפון אם הפעלתם אותן (הן עוברות דרך שירות ההתראות של יצרן הטלפון או הדפדפן). אפשר לכבות אותן בהגדרות.</li>
 <li><strong>דוחות מצלמה:</strong> דגם הטלפון, המסך, הגדרות המצלמה וזמני השליחה, כדי לתקן בעיות צילום. נשמרים שנה.</li>
 </ul>
@@ -32,7 +32,7 @@ const he = `
 <ul>
 <li>הקובץ המקורי נמחק אחרי שהספרים נקראו. מה שנשמר הוא עותק בלי נתוני המצלמה ובלי מיקום.</li>
 <li>עותק ישר של צילום המדף נשמר שנה, כדי לקרוא אותו שוב כשהקריאה משתפרת. שדרות הספרים שנגזרו מהצילום מוצגות באפליקציה.</li>
-<li>צילומים שבהם הקריאה תוקנה או נדחתה נשמרים לבדיקת איכות הקריאה, בלי מועד מחיקה קבוע. אפשר לבקש למחוק אותם.</li>
+<li>צילומים שבהם הקריאה תוקנה או נדחתה נשמרים לבדיקת איכות הקריאה, ונמחקים אחרי 90 יום.</li>
 <li>צילומים של ספריות רחוב ציבוריות עשויים לשמש לאימון ולבדיקה של המודלים. צילומים מהבית משמשים לאימון רק ברשות מי שצילם. תמונות ושדרות מתפרסמות כנתונים פתוחים רק ברשות מי שצילם אותן.</li>
 </ul>
 
@@ -40,7 +40,7 @@ const he = `
 <ul>
 <li>הכינוי, התמונה, הנקודות, הביקורות והצילומים של ספריות רחוב.</li>
 <li>ספרים מהבית: רק אם סימנתם אותם כציבוריים, ואז עם הכינוי והעיר, אף פעם לא עם הכתובת.</li>
-<li><strong>כשכותבים למוכר</strong> על ספר שהוא מציע, ההודעה מגיעה אליו במייל עם כתובת המייל שלכם, כדי שיוכל לענות. המייל של המוכר לא מוצג לכם.</li>
+<li><strong>הודעות על ספרים שהוצעו</strong> עוברות רק דרך האפליקציה. מקבל ההודעה מקבל מייל שמחכה לו הודעה, בלי כתובת המייל שלכם, ועונה באפליקציה. אף משתמש לא מקבל את כתובת המייל של משתמש אחר.</li>
 </ul>
 
 <h2>מי עוד מקבל מידע</h2>
@@ -73,8 +73,8 @@ const en = `
 <ul>
 <li><strong>Signing in:</strong> an e-mail address, or a Google account (Google then sends us your e-mail and profile picture, and we keep a copy of the picture). Your screen name and picture are shown to others. Your e-mail is not.</li>
 <li><strong>Spam protection:</strong> at sign-up, at sign-in and on your latest visit we keep your IP address, its rough place (country and city, from DB-IP data on our own server) and your browser type.</li>
-<li><strong>Location:</strong> when you send a photo or a report from a library, your phone sends its position, and we keep the distance from the library (a report from far away is checked before it is shown). For new readers we also keep the position itself, also for photos taken at home, to catch fake reports. It is shown to no one. The places you marked as home stay on your phone.</li>
-<li><strong>Photos from your gallery:</strong> the app reads when and where they were taken, to know whether they were taken at the library. That location is shown to no one, and is not kept for photos taken at home.</li>
+<li><strong>Location:</strong> when you send a photo or a report from a library, your phone sends its position, and we keep the distance from the library (a report from far away is checked before it is shown). For new readers we also keep the position itself, also for photos taken at home, to catch fake reports. It is shown to no one, and is deleted after 90 days. The places you marked as home stay on your phone.</li>
+<li><strong>Photos from your gallery:</strong> the app reads when and where they were taken, to know whether they were taken at the library. That location is shown to no one, is not kept for photos taken at home, and is deleted after 90 days.</li>
 <li><strong>Notifications:</strong> e-mail, and phone notifications if you turn them on (they go through your phone's or browser's push service). You can turn them off in Settings.</li>
 <li><strong>Camera reports:</strong> your phone's model, screen, camera settings and upload times, to fix camera problems. Kept for a year.</li>
 </ul>
@@ -83,7 +83,7 @@ const en = `
 <ul>
 <li>The original file is deleted once the books are read. What is kept is a copy without camera data or location.</li>
 <li>An upright copy of a shelf photo is kept for a year, to read it again when reading improves. The book spines cut out of it are shown in the app.</li>
-<li>Photos where a reading was corrected or declined are kept to check reading quality, with no set end date. You can ask for them to be deleted.</li>
+<li>Photos where a reading was corrected or declined are kept to check reading quality, and are deleted after 90 days.</li>
 <li>Photos of public street libraries may be used to train and test the models. Photos taken at home are used for training only with the permission of whoever took them. Photos and spines are published as open data only with the permission of whoever took them.</li>
 </ul>
 
@@ -91,7 +91,7 @@ const en = `
 <ul>
 <li>Your screen name, picture, points, reviews, and your photos of street libraries.</li>
 <li>Books at home: only those you mark public, shown with your screen name and town, never your address.</li>
-<li><strong>When you write to a seller</strong> about a book they offer, your message reaches them by e-mail with your e-mail address, so they can answer you. The seller's e-mail is not shown to you.</li>
+<li><strong>Messages about offered books</strong> go only through the app. The recipient gets an e-mail that a message is waiting, without your e-mail address, and answers in the app. No user ever receives another user's e-mail address.</li>
 </ul>
 
 <h2>Who else receives data</h2>

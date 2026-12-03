@@ -20,16 +20,32 @@ export const OFFERS_SQL = `
     LEFT JOIN photos ph ON ph.id = m.photo_id
    WHERE m.offer IS NOT NULL AND m.placed_at IS NULL AND u.screen_name IS NOT NULL`;
 
+// The e-mail that tells a reader a message is waiting. It never carries the sender's e-mail address:
+// answers go through the app (/messages), so no reader gets another's address (Ami, 3 Dec 2026).
 const TEXT = {
   he: {
-    subject: (title) => `מישהו מעוניין בספר "${title}"`,
-    body: ({ title, name, text, url }) => `${name} כתב/ה לך דרך ספרחוב על הספר "${title}" שהצעת:\n\n${text}\n\nכדי לענות, השיבו למייל הזה (התשובה תגיע ישירות אל ${name}).\nההצעה: ${url}\nכדי להוריד את ההצעה: ${config.baseUrl}/books\n\nספרחוב`,
+    subject: (title) => `הודעה חדשה על הספר "${title}"`,
+    body: ({ title, name, text }) => `${name} כתב/ה לך דרך ספרחוב על הספר "${title}":\n\n${text}\n\nאפשר לענות באפליקציה: ${config.baseUrl}/messages\n(כתובת המייל שלך לא מוצגת ל${name}, וגם שלו/ה לא מוצגת לך.)\n\nספרחוב`,
   },
   en: {
-    subject: (title) => `Someone is interested in "${title}"`,
-    body: ({ title, name, text, url }) => `${name} wrote to you on Seferehov about "${title}", which you offered:\n\n${text}\n\nTo answer, reply to this e-mail (it goes straight to ${name}).\nThe offer: ${url}\nTo take the offer down: ${config.baseUrl}/books\n\nSeferehov`,
+    subject: (title) => `New message about "${title}"`,
+    body: ({ title, name, text }) => `${name} wrote to you on Seferehov about "${title}":\n\n${text}\n\nYou can answer in the app: ${config.baseUrl}/messages\n(Your e-mail address is not shown to ${name}, and theirs is not shown to you.)\n\nSeferehov`,
   },
 };
+
+// Saves a message and e-mails its recipient that it is waiting (no addresses exchanged).
+async function relay({ myBookId, from, to, text, title }, log) {
+  const today = await one(`SELECT count(*)::int AS n FROM offer_messages WHERE from_user = $1 AND created_at > now() - interval '1 day'`, [from]);
+  if (today.n >= MESSAGES_PER_DAY) return 'too_many';
+  await q('INSERT INTO offer_messages(my_book_id, from_user, to_user, body) VALUES ($1, $2, $3, $4)', [myBookId, from, to, text]);
+  const sender = await one('SELECT screen_name FROM users WHERE id = $1', [from]);
+  const rcpt = await one(`SELECT u.email, u.notify_email, (SELECT lang FROM scans WHERE user_id = u.id ORDER BY created_at DESC LIMIT 1) AS lang FROM users u WHERE u.id = $1`, [to]);
+  if (rcpt?.email) {
+    const T = TEXT[rcpt.lang === 'en' ? 'en' : 'he'];
+    await sendMail({ to: rcpt.email, subject: T.subject(title), text: T.body({ title, name: sender?.screen_name ?? '?', text }), kind: 'offer_message', userId: from }, log);
+  }
+  return null;
+}
 
 export default async function offerRoutes(app) {
   // Offer one of my books, or change the offer. The town is remembered for the next one.
@@ -93,17 +109,51 @@ export default async function offerRoutes(app) {
     const text = String(req.body?.text ?? '').trim().slice(0, 1000);
     if (text.length < 5) return reply.code(400).send({ error: 'text_required' });
     const o = await one(
-      `SELECT m.id, m.user_id, u.email, (SELECT lang FROM scans WHERE user_id = m.user_id ORDER BY created_at DESC LIMIT 1) AS lang, b.id AS book_id, b.title FROM my_books m JOIN users u ON u.id = m.user_id JOIN books b ON b.id = m.book_id
+      `SELECT m.id, m.user_id, b.id AS book_id, b.title FROM my_books m JOIN books b ON b.id = m.book_id
         WHERE m.id = $1 AND m.offer IS NOT NULL AND m.placed_at IS NULL`, [Number(req.params.id)]);
     if (!o) return reply.code(404).send({ error: 'not_found' });
     if (o.user_id === req.user.id) return reply.code(400).send({ error: 'own_offer' });
-    const today = await one(`SELECT count(*)::int AS n FROM offer_messages WHERE from_user = $1 AND created_at > now() - interval '1 day'`, [req.user.id]);
-    if (today.n >= MESSAGES_PER_DAY) return reply.code(429).send({ error: 'too_many' });
-    const me = await one('SELECT email, screen_name FROM users WHERE id = $1', [req.user.id]);
-    await q('INSERT INTO offer_messages(my_book_id, from_user, body) VALUES ($1, $2, $3)', [o.id, req.user.id, text]);
-    const T = TEXT[o.lang === 'en' ? 'en' : 'he'];
-    await sendMail({ to: o.email, replyTo: me.email, subject: T.subject(o.title),
-      text: T.body({ title: o.title, name: me.screen_name, text, url: config.baseUrl + bookPath({ id: o.book_id, title: o.title }) }), kind: 'offer_message', userId: req.user.id }, req.log);
+    const err = await relay({ myBookId: o.id, from: req.user.id, to: o.user_id, text, title: o.title }, req.log);
+    if (err) return reply.code(429).send({ error: err });
+    return { ok: true };
+  });
+
+  // My conversations about offered books, as buyer or owner. Opening them marks mine read.
+  app.get('/api/messages', { preHandler: requireUser() }, async (req) => {
+    const rows = await many(
+      `SELECT o.id, o.my_book_id, o.from_user, o.to_user, o.body, o.created_at, o.read_at,
+              CASE WHEN o.from_user = $1 THEN o.to_user ELSE o.from_user END AS other,
+              u.screen_name AS other_name, b.id AS book_id, b.title, m.user_id = $1 AS my_offer
+         FROM offer_messages o
+         JOIN my_books m ON m.id = o.my_book_id JOIN books b ON b.id = m.book_id
+         JOIN users u ON u.id = CASE WHEN o.from_user = $1 THEN o.to_user ELSE o.from_user END
+        WHERE (o.from_user = $1 OR o.to_user = $1) AND o.to_user IS NOT NULL
+        ORDER BY o.created_at`, [req.user.id]);
+    await q('UPDATE offer_messages SET read_at = now() WHERE to_user = $1 AND read_at IS NULL', [req.user.id]);
+    const threads = new Map();
+    for (const r of rows) {
+      const key = `${r.my_book_id}-${r.other}`;
+      if (!threads.has(key)) threads.set(key, { my_book_id: r.my_book_id, other: r.other, other_name: r.other_name, title: r.title, my_offer: r.my_offer, path: bookPath({ id: r.book_id, title: r.title }), messages: [] });
+      threads.get(key).messages.push({ mine: r.from_user === req.user.id, body: r.body, at: r.created_at, unread: r.to_user === req.user.id && !r.read_at });
+    }
+    return { threads: [...threads.values()].sort((a, b) => new Date(b.messages.at(-1).at) - new Date(a.messages.at(-1).at)) };
+  });
+
+  // An answer in a conversation that already exists (the other reader wrote first, or I did).
+  app.post('/api/messages', {
+    preHandler: requireUser(),
+    config: { rateLimit: { max: 30, timeWindow: '1 hour' } },
+  }, async (req, reply) => {
+    const text = String(req.body?.text ?? '').trim().slice(0, 1000);
+    if (text.length < 2) return reply.code(400).send({ error: 'text_required' });
+    const myBookId = Number(req.body?.my_book_id) || 0, to = Number(req.body?.to) || 0;
+    const t = await one(
+      `SELECT b.title FROM offer_messages o JOIN my_books m ON m.id = o.my_book_id JOIN books b ON b.id = m.book_id
+        WHERE o.my_book_id = $1 AND ((o.from_user = $2 AND o.to_user = $3) OR (o.from_user = $3 AND o.to_user = $2)) LIMIT 1`,
+      [myBookId, req.user.id, to]);
+    if (!t) return reply.code(404).send({ error: 'not_found' });
+    const err = await relay({ myBookId, from: req.user.id, to, text, title: t.title }, req.log);
+    if (err) return reply.code(429).send({ error: err });
     return { ok: true };
   });
 }

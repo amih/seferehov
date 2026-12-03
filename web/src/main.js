@@ -18,6 +18,7 @@ import topView from './views/top.js';
 import reviewView from './views/review.js';
 import aboutView from './views/about.js';
 import privacyView from './views/privacy.js';
+import messagesView from './views/messages.js';
 import comicView from './views/comic.js';
 import queueView from './views/queue.js';
 import barcodeView from './views/barcode.js';
@@ -77,6 +78,7 @@ const routes = [
   [/^\/admin\/spine-check$/, spineCheckView],
   [/^\/about$/, aboutView],
   [/^\/privacy$/, privacyView],
+  [/^\/messages$/, messagesView],
   [/^\/comic$/, comicView],
   [/^\/(places|c\/[a-z]{2}|p\/\d+(-[a-z0-9-]*)?|[br]\/\d+(-[^/]*)?|s\/\d+)$/i, pageView],
 ];

@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import sharp from 'sharp';
@@ -286,6 +286,7 @@ export function startScanWorker(logger) {
   setInterval(() => { wake(); emailFinished().catch((err) => log.error({ err }, 'scan email')); }, 60_000).unref();
   setInterval(() => {
     purgeKept().catch((err) => log.error({ err }, 'scan keep purge'));
+    purgeReview().catch((err) => log.error({ err }, 'scan review purge'));
     purgeTraces().catch((err) => log.error({ err }, 'trace purge'));
     purgeSearchCache().catch((err) => log.error({ err }, 'search cache purge'));
   }, 6 * 3600_000).unref();
@@ -501,6 +502,19 @@ export async function keepForReview(item, decision, fix = {}) {
     matched: book, via: item.via, quality: item.quality, fixed: decision === 'edited' ? fix : undefined,
     pics: { frame: item.frame_path, back: item.back_path, crop: item.crop_path },
   })}\n`);
+}
+
+// Photos kept for checking reading quality (keepForReview) are deleted after REVIEW_DAYS (privacy,
+// Ami 3 Dec 2026; they were kept with no end date).
+export const REVIEW_DAYS = 90;
+export async function purgeReview(dir = REVIEW_DIR, days = REVIEW_DAYS) {
+  const cutoff = Date.now() - days * 86_400_000;
+  let n = 0;
+  for (const name of await readdir(dir).catch(() => [])) {
+    const s = await stat(join(dir, name)).catch(() => null);
+    if (s && s.mtimeMs < cutoff) { await rm(join(dir, name), { recursive: true, force: true }); n++; }
+  }
+  return n;
 }
 
 async function purgeKept() {

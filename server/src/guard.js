@@ -55,7 +55,7 @@ const KIND = {
   'POST /api/my-books': 'report', 'POST /api/scans/:id/confirm': 'report', 'POST /api/my-books/:id/place': 'report',
   'PUT /api/books/:id/review': 'review',
   'POST /api/help/:id': 'vote', 'POST /api/fixes/:id/vote': 'vote', 'POST /api/duplicates': 'vote', 'POST /api/duplicate-locations': 'vote', 'POST /api/books/:id/swap': 'vote',
-  'POST /api/offers/:id/contact': 'message', 'POST /api/invites/handover': 'message',
+  'POST /api/offers/:id/contact': 'message', 'POST /api/messages': 'message', 'POST /api/invites/handover': 'message',
 };
 const EXEMPT = new Set(['POST /api/auth/logout', 'POST /api/client-error', 'POST /api/upload-timing', 'POST /api/camera-log', 'POST /api/auth/request']);
 export const kindOf = (method, url) => KIND[`${method} ${url}`] ?? 'other';

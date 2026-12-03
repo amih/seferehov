@@ -943,3 +943,9 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .pin.hit span { color: #fff; }
 .pin-badge { position: absolute; top: -8px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; border-radius: 10px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; }
 #map.searching .pin:not(.hit), #map.searching .marker-cluster, #map.searching .bubble { opacity: .35; }
+
+/* /messages: conversations about offered books (3 Dec 2026) */
+.thread .msg { margin: .4rem 0; padding: .45rem .7rem; border-radius: 10px; max-width: 85%; background: #f1ece4; white-space: pre-wrap; }
+.thread .msg.mine { margin-inline-start: auto; background: #e3f0dc; }
+.thread .msg.unread { box-shadow: 0 0 0 2px #9cdb8e inset; }
+.thread form textarea { flex: 1; min-width: 0; }
