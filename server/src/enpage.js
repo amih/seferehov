@@ -58,13 +58,15 @@ This page is about how that works. It is written for developers, and for teams w
 <h2>From a shelf photo to a list of books</h2>
 <ol>
 <li><b>On the phone:</b> a 4 MB image model, trained for this app, decides whether a book is in view. The camera takes the photo only when the phone is steady enough, and uploads work offline and are sent later.</li>
-<li><b>Finding the spines:</b> a vision model (Qwen3-VL 8B, through Ollama) draws a box around every spine. Leaning books are measured, and the photo is turned so each group stands upright.</li>
-<li><b>Cutting each spine out:</b> each spine is cut at its own angle, along its real edges, so the next step reads one book at a time.</li>
-<li><b>Reading it twice:</b> the vision model and a separate OCR model (Surya) read each cut-out, both ways up, because Hebrew spines are printed in either direction. A reading is kept where the two agree.</li>
-<li><b>Fixing Hebrew:</b> most Hebrew mistakes are look-alike letters. A Hebrew spell-checker (hspell) fixes many of them.</li>
-<li><b>Matching a catalogue:</b> the text is matched against a local copy of Open Library (38.6 million books) and the National Library of Israel, so the reader gets a real book, not a guess.</li>
-<li><b>A person decides:</b> every book gets a confidence score, and the reader approves it in a queue, one book at a time. Every step is saved in a trace, so when a book is missed I can see exactly which step lost it.</li>
+<li><b>Cutting each spine out:</b> StairsCutter, a small YOLO11n-OBB model trained for this app (2.7 million weights), finds every spine in a fraction of a second on the CPU and cuts it along its own lean. A second small model, the fitter, moves doubtful cuts to the book's own edges.</li>
+<li><b>A fast first reading:</b> ScoutReader 2, Qwen3-VL 2B fine-tuned here with a LoRA add-on, reads each spine in under a second. When a catalogue knows what it read and the OCR finds it on the spine, the spine is settled.</li>
+<li><b>Reading the rest:</b> Qwen3-VL 8B, through Ollama, reads the other spines both ways up, because Hebrew spines are printed in either direction.</li>
+<li><b>Checking the text is really there:</b> PaddleOCR trained for Hebrew checks each reading on the cut-out, with Surya as a second opinion and Tesseract to break ties on which way up. This stops made-up titles.</li>
+<li><b>Matching a catalogue:</b> the text is matched against a local copy of Open Library (38.6 million books), a local Hebrew title index and the National Library of Israel, so the reader gets a real book, not a guess.</li>
+<li><b>Confidence:</b> every book gets a score from what backs it. Books scoring 75 or more are approved by themselves; the rest wait for a reader. Every step is saved in a trace, so when a book is missed I can see exactly which step lost it.</li>
 </ol>
+
+<p><a href="/models?lang=en">Every model and rule, with live numbers: calls, seconds and how well each does →</a></p>
 
 <figure><img src="/en/spines-upright.v1.jpg" width="1200" height="258" alt="Three Hebrew book spines cut out and turned the right way up">
 <figcaption>Three spines after cutting and turning the right way up.</figcaption></figure>

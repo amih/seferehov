@@ -26,6 +26,7 @@ export default function aboutView(root) {
     <h2>${t('about.data')}</h2>
     <p class="small">${t('about.data_html')}</p>
     <p><a href="/privacy">${t('privacy.link')}</a></p>
+    <p><a href="/models">${t('models.link')}</a></p>
     <p class="small">${t('who.footnote')}</p>
   </section>`;
 }

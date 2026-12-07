@@ -9,6 +9,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { config } from './config.js';
+import { recordStep } from './model-calls.js';
 
 export const TRACE_DIR = resolve(process.env.TRACE_DIR || join(config.uploadDir, '..', 'scan-trace'));
 const KEEP_DAYS = 365;
@@ -77,6 +78,7 @@ export async function step(kind, data = {}, images = {}, { side = IMAGE_SIDE } =
     } catch { /* not a picture */ }
   }
   trace.steps.push(out);
+  recordStep(trace.id, out); // the public page /models counts the model calls (src/model-calls.js)
   // Every few seconds, so the page of a scan still being read can follow it.
   if (Date.now() - (trace.savedAt ?? 0) > 3000) { trace.savedAt = Date.now(); save(trace).catch(() => {}); }
 }

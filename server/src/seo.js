@@ -26,6 +26,7 @@ import { translate } from '../../web/src/i18n.js';
 import { privacyHtml } from '../../web/src/privacy-text.js';
 import { comicHtml, comicText, comicImages, COMIC_CARD } from '../../web/src/comic.js';
 import { levelOf } from '../../web/src/levels.js';
+import { modelsHtml, modelsTitle, modelsDesc, cachedStats, deployedCommit } from './models.js';
 
 const LANGS = ['he', 'en'];
 
@@ -751,6 +752,7 @@ function aboutPage(lng, T) {
       <p>${T('contact.body')} <a href="mailto:ami@seferehov.com">ami@seferehov.com</a></p>
       <p><a href="${withLang('/places', lng)}">${T('seo.places_h1')}</a></p>
       <p><a href="${withLang('/privacy', lng)}">${T('privacy.link')}</a></p>
+      <p><a href="${withLang('/models', lng)}">${T('models.link')}</a></p>
       <p class="small">${T('who.footnote')}</p>`,
     jsonld: [breadcrumbs([[T('app.name'), '/'], [T('about.title'), '/about']])],
   };
@@ -798,6 +800,11 @@ async function renderPath(path, lng) {
     title: `${T('privacy.page_title')} | ${T('app.name')}`, description: T('privacy.link'),
     html: `<h1>${T('privacy.page_title')}</h1>${privacyHtml(lng)}`,
     jsonld: [breadcrumbs([[T('app.name'), '/'], [T('privacy.page_title'), '/privacy']])],
+  };
+  if (path === '/models') return {
+    title: `${modelsTitle(lng)} | ${T('app.name')}`, description: modelsDesc(lng),
+    html: modelsHtml(await cachedStats(), lng, { commit: deployedCommit() }),
+    jsonld: [breadcrumbs([[T('app.name'), '/'], [modelsTitle(lng), '/models']])],
   };
   if (path === '/comic') return comicPage(lng, T);
   if (path === '/places') return placesPage(lng, T);
@@ -884,7 +891,7 @@ async function sitemapPages() {
        UNION ALL SELECT m.user_id, m.public_at FROM my_books m WHERE ${PUBLIC_MY_BOOK}) x ON x.user_id = u.id
       WHERE u.screen_name IS NOT NULL GROUP BY u.id ORDER BY u.id`);
   return urlset([
-    urlEntry('/'), urlEntry('/about'), urlEntry('/privacy'), urlEntry('/comic').replace('</url>', `${comicImages('he').map((im) => `<image:image><image:loc>${config.baseUrl}${im.src}</image:loc></image:image>`).join('')}</url>`), urlEntry('/places'), `  <url><loc>${config.baseUrl}/en</loc></url>`,
+    urlEntry('/'), urlEntry('/about'), urlEntry('/privacy'), urlEntry('/models'), urlEntry('/comic').replace('</url>', `${comicImages('he').map((im) => `<image:image><image:loc>${config.baseUrl}${im.src}</image:loc></image:image>`).join('')}</url>`), urlEntry('/places'), `  <url><loc>${config.baseUrl}/en</loc></url>`,
     ...readers.map((u) => urlEntry(readerPath(u), u.lastmod)),
     ...countries.map((c) => urlEntry(`/c/${c.cc.toLowerCase()}`)),
     ...places.map((p) => urlEntry(placePath(p), p.lastmod)),
@@ -962,7 +969,7 @@ export default async function seoRoutes(app) {
   app.get('/api/pages', async (req, reply) => {
     const path = String(req.query.path ?? '');
     const lng = req.query.lang === 'en' ? 'en' : 'he';
-    if (!/^\/(places|c\/[a-z]{2}|p\/\d+(-[a-z0-9-]*)?|[br]\/\d+(-[^/]*)?|s\/\d+)$/i.test(path)) return reply.code(404).send({ error: 'not_found' });
+    if (!/^\/(models|places|c\/[a-z]{2}|p\/\d+(-[a-z0-9-]*)?|[br]\/\d+(-[^/]*)?|s\/\d+)$/i.test(path)) return reply.code(404).send({ error: 'not_found' });
     const page = await cached(`${lng}${path}`, () => renderPath(path, lng));
     if (!page) return reply.code(404).send({ error: 'not_found' });
     return { title: page.title, html: page.html };

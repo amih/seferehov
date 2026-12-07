@@ -13,6 +13,7 @@ import { config } from './config.js';
 import { one, q } from './db.js';
 import { CROP_SHOWN_SQL } from './confidence.js';
 import { CROP_SIZE } from './scans.js';
+import { recordCall } from './model-calls.js';
 
 function realesrgan(input, output) {
   return new Promise((resolve, reject) => {
@@ -32,7 +33,10 @@ function realesrgan(input, output) {
 async function enhanceFile(rel, size, thumb = null) {
   const tmp = join(tmpdir(), `seferehov-enh-${process.pid}-${Date.now()}.png`);
   try {
-    await realesrgan(join(config.uploadDir, rel), tmp);
+    const t0 = Date.now();
+    // The time includes any wait for the GPU queue (ENHANCE_LEASE).
+    await realesrgan(join(config.uploadDir, rel), tmp).catch((err) => { recordCall('real-esrgan', 'enhance', Date.now() - t0, false); throw err; });
+    recordCall('real-esrgan', 'enhance', Date.now() - t0);
     const stamp = Date.now().toString(36);
     const out = rel.replace(/\.webp$/, `_e${stamp}.webp`);
     const info = await sharp(tmp).resize(size[0], size[1], { fit: 'inside' }).webp({ quality: 85 }).toFile(join(config.uploadDir, out));

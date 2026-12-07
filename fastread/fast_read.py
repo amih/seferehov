@@ -1,10 +1,10 @@
-"""The fast spine reader: reads a batch of spine cut-outs with the lab's A5 model, for the Node server (vision.js).
+"""The fast spine reader: reads a batch of spine cut-outs with ScoutReader 2, for the Node server (vision.js).
 
-A5 (lab 065, 24 Nov 2026) is Qwen3-VL 2B with a LoRA add-on (rank 32) trained on 18,000 synthetic Hebrew spine
-lines, 175 real Hebrew spines and 47 of the admin's approved home spines, merged into the base model here.
-On 198 real test spines: 85.2% of Hebrew titles right (Qwen3-VL 8B: 90.6%), 0.75 s a spine on the GTX 1080.
-Weak on Latin print (28.6%): the server lets it settle only Hebrew readings the catalogue confirms.
-It was taught to answer NONE for a spine upside down (15% of its real examples were turned over).
+ScoutReader 2 (lab 088 A6, in the app since 1 Dec 2026; FAST_READER_MODEL points at it) is Qwen3-VL 2B with a LoRA
+add-on (rank 64) trained on drawn Hebrew and English title lines and a few hundred real spines, merged into the base
+model. On 198 real test spines: 85.9% of Hebrew titles and 77.6% of Latin titles right (Qwen3-VL 8B: 90.6% / 93.9%),
+0.79 s a spine on the GTX 1080 (huggingface.co/amih/scoutreader-2). The default path below is the earlier A5
+(lab 065, 24 Nov 2026: rank 32, Hebrew data only, 85.2% of Hebrew titles, weak on Latin; taught to answer NONE for a spine upside down).
 
 Run once per batch under the GPU queue (gpu-lease), so the model holds the card only while it reads:
   gpu-lease -c seferehov -- python fast_read.py <in.json> <out.json>

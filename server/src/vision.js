@@ -329,9 +329,10 @@ export async function suryaRead(buffer, { url = config.ocrUrl, engine = 'surya' 
 export async function tesseract(buffer) {
   const { execFile } = await import('node:child_process');
   const png = await sharp(buffer).rotate().resize(2400, 2400, { fit: 'inside' }).grayscale().png().toBuffer();
+  const t0 = Date.now();
   return new Promise((resolve, reject) => {
     const p = execFile('tesseract', ['-', '-', '-l', 'heb+eng', '--psm', '3'], { timeout: 120_000, maxBuffer: 4 << 20 },
-      (err, out) => (err ? reject(err) : step('ocr', { engine: 'tesseract', text: out.trim() }).then(() => resolve(out.trim()))));
+      (err, out) => (err ? reject(err) : step('ocr', { engine: 'tesseract', text: out.trim(), ms: Date.now() - t0 }).then(() => resolve(out.trim()))));
     p.stdin.end(png);
   });
 }
@@ -663,6 +664,7 @@ export async function scriptGuard(jpeg, read, ocr) {
   if (!config.scriptGuard || !read || !(mixedWord(read.title) || mixedWord(read.author)) || !surelyHebrew(read, ocr)) return read;
   // Told only "the print is Hebrew", the model repeats itself word for word; shown its own
   // reading it writes the word again in Hebrew letters ("קסנakis" → "קסנאקיס", 23 Nov 2026).
+  const t0 = Date.now();
   const was = read.author ? `${read.title} | ${read.author}` : read.title;
   const line = await generate(jpeg, `This book spine is printed in Hebrew. A reader wrote: "${was}". Part of it is written in Latin or Arabic letters, but the spine prints it in Hebrew letters. Look at the spine and answer one line, TITLE | AUTHOR, every word in Hebrew letters exactly as printed.`, 80).catch(() => '');
   const again = /^NONE\b/i.test(line.trim()) ? null : parseBooks(line.trim().split('\n')[0])[0] ?? null;
@@ -672,7 +674,7 @@ export async function scriptGuard(jpeg, read, ocr) {
     const f = { ...read, title: field('title'), author: field('author') };
     if (f.title !== read.title || f.author !== read.author) { fixed = f; how = 'the Hebrew OCR words'; }
   }
-  await step('script-guard', { note: 'a Hebrew spine read with a word in Latin or Arabic letters', before: { title: read.title, author: read.author }, again: again && { title: again.title, author: again.author }, after: { title: fixed.title, author: fixed.author }, verdict: how });
+  await step('script-guard', { note: 'a Hebrew spine read with a word in Latin or Arabic letters', before: { title: read.title, author: read.author }, again: again && { title: again.title, author: again.author }, after: { title: fixed.title, author: fixed.author }, verdict: how, ms: Date.now() - t0 });
   return fixed;
 }
 
@@ -1119,7 +1121,7 @@ async function readSpinesCut(cutRes, W, H, upright, fast = null) {
   const spines = cutRes.spines.slice(0, MAX_SPINES * 2);
   await step('spine-cutter', {
     note: `the spine cutter (${cutRes.model ?? 'yolo-051'}) found ${cutRes.spines.length} spines in ${cutRes.ms} ms${cutRes.fitted ? ` (${cutRes.fitted} refitted to the book's own edges)` : ''}; ${cutRes.dropped_edge} cut off by the photo's edge left out${cutRes.dropped_partial ? `, ${cutRes.dropped_partial} more only partly in the photo (shorter or thinner than the others) left out` : ''}${cutRes.dropped_overlap ? `, ${cutRes.dropped_overlap} found twice (overlapping a surer box) left out` : ''}`,
-    W, H, model: cutRes.model ?? 'yolo-051', fitted: cutRes.fitted ?? 0, dropped_edge: cutRes.dropped_edge, dropped_partial: cutRes.dropped_partial ?? 0, dropped_overlap: cutRes.dropped_overlap ?? 0,
+    W, H, model: cutRes.model ?? 'yolo-051', ms: cutRes.ms ?? null, fitted: cutRes.fitted ?? 0, dropped_edge: cutRes.dropped_edge, dropped_partial: cutRes.dropped_partial ?? 0, dropped_overlap: cutRes.dropped_overlap ?? 0,
     spines: spines.map((s) => ({ poly: s.poly, conf: s.conf })),
   }, { image: upright });
   const books = [];

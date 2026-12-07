@@ -22,7 +22,7 @@ async function showList(root) {
   root.innerHTML = `<section class="page admin trace" dir="ltr" lang="en">
     <p><a href="/admin">← Admin</a></p>
     <h1>🔬 Traces</h1>
-    <p class="muted small">Every scan and cover read keeps a trace for 30 days: each stage's pictures, what the models were asked and answered, and why each book was kept or dropped.</p>
+    <p class="muted small">Every scan and cover read keeps a trace for a year (365 days): each stage's pictures, what the models were asked and answered, and why each book was kept or dropped.</p>
     <form class="trace-upload card">
       <b>Test upload</b> <span class="muted small">— read the same way as a reader's upload; nothing goes to any queue.</span>
       <div class="row"><label><input type="radio" name="source" value="shelf" checked> Shelf photos or a video</label>
