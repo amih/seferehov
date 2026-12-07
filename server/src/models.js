@@ -89,7 +89,7 @@ const TX = {
     order: 'הסדר, מתמונה לספר',
     origin: { trained: 'אומן לספרחוב', 'fine-tuned': 'הותאם לספרחוב', 'ready-made': 'מודל מוכן', rule: 'כלל בקוד', data: 'מקורות פתוחים' },
     off: 'כבוי כרגע',
-    base: 'מודל', weights: 'משקלים', since: 'מאז',
+    base: 'מודל', weights: 'משקלים', runs: 'רץ על', since: 'מאז',
     live: 'ב־30 הימים האחרונים', calls: (n) => `${n.toLocaleString('he')} קריאות`, median: 'חציון', p90: '90% תוך', s: 'שנ׳',
     nocalls: 'עדיין אין מספרים חיים לשלב הזה.',
     lab: 'מבחן המעבדה',
@@ -111,7 +111,7 @@ const TX = {
     order: 'The order, from photo to book',
     origin: { trained: 'trained for Seferehov', 'fine-tuned': 'fine-tuned for Seferehov', 'ready-made': 'ready-made', rule: 'a rule in code', data: 'open sources' },
     off: 'off at the moment',
-    base: 'Model', weights: 'Weights', since: 'Since',
+    base: 'Model', weights: 'Weights', runs: 'Runs on', since: 'Since',
     live: 'Last 30 days', calls: (n) => `${n.toLocaleString('en')} calls`, median: 'median', p90: '90% within', s: 's',
     nocalls: 'No live numbers for this step yet.',
     lab: 'Lab test',
@@ -154,6 +154,7 @@ export function modelsHtml(stats, lng, { commit = 'master', now = Date.now() } =
     const facts = [
       m.base && `<dt>${L.base}</dt><dd><bdi>${esc(m.base)}</bdi></dd>`,
       m.weights && `<dt>${L.weights}</dt><dd>${esc(m.weights[lng] ?? m.weights.en)}</dd>`,
+      m.runs && `<dt>${L.runs}</dt><dd>${esc(m.runs[lng] ?? m.runs.en)}</dd>`,
       m.arrived && `<dt>${L.since}</dt><dd>${esc(m.arrived[lng] ?? m.arrived.en)}</dd>`,
     ].filter(Boolean).join('');
     const links = [`<a href="${REPO}/blob/${esc(commit)}/${esc(m.source)}" rel="noopener" target="_blank">${L.code}: <span dir="ltr">${esc(m.source)}</span> ↗</a>`];
@@ -191,7 +192,7 @@ export default async function modelsRoutes(app) {
     reply.header('Cache-Control', 'public, max-age=600');
     return {
       days: DAYS, commit: deployedCommit(),
-      models: MODELS.map((m) => ({ id: m.id, origin: m.origin, name: m.name.en, base: m.base, weights: m.weights?.en ?? null,
+      models: MODELS.map((m) => ({ id: m.id, origin: m.origin, name: m.name.en, base: m.base, weights: m.weights?.en ?? null, runs: m.runs?.en ?? null,
         enabled: m.enabled(), source: m.source, hugging_face: m.hf, live: stats[m.id] ?? null })),
     };
   });

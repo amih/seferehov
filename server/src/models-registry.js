@@ -11,7 +11,7 @@ export const MODELS = [
   {
     id: 'stairscutter', origin: 'trained',
     name: { he: 'StairsCutter: גוזר השדרות', en: 'StairsCutter: the spine cutter' },
-    base: 'YOLO11n-OBB', weights: { he: '2.7 מיליון (5.7 MB)', en: '2.7 million (5.7 MB)' },
+    base: 'YOLO11n-OBB', weights: { he: '2.7 מיליון (5.7 MB)', en: '2.7 million (5.7 MB)' }, runs: { he: 'המעבד', en: 'the CPU' },
     arrived: { he: 'גוזר שדרות מ־v0.15 (18 בנובמבר 2026); StairsCutter מ־28 בנובמבר', en: 'a spine cutter since v0.15 (18 Nov 2026); StairsCutter since 28 Nov' },
     text: {
       he: 'מוצא כל שדרת ספר בתמונת מדף ומסמן אותה במלבן מוטה, כך שגם ספר נוטה נגזר ישר ונקרא לבד. רץ על המעבד בפחות מעשירית שנייה לתמונה. אומן במעבדה על מדפים מצוירים בתוכנה ועל שדרות אמיתיות שאדם בדק.',
@@ -25,7 +25,7 @@ export const MODELS = [
   {
     id: 'fitter', origin: 'trained',
     name: { he: 'המתאים: קצוות הספר', en: 'The fitter: the book\'s own edges' },
-    base: 'MobileNetV3-Small', weights: { he: '2.7 מיליון', en: '2.7 million' },
+    base: 'MobileNetV3-Small', weights: { he: '2.7 מיליון', en: '2.7 million' }, runs: { he: 'המעבד, בתוך הגוזר', en: 'the CPU, inside the cutter' },
     arrived: { he: '28 בנובמבר 2026 (v0.18)', en: '28 Nov 2026 (v0.18)' },
     text: {
       he: 'מסתכל שוב על גזירות חשודות (רחבות מדי, או בשורה של ספרים נוטים) ומזיז את הקווים אל שני הקצוות הארוכים של הספר עצמו, כדי שפס משדרת השכן לא ייכנס. רץ על המעבד, בתוך הגוזר.',
@@ -39,7 +39,7 @@ export const MODELS = [
   {
     id: 'scoutreader-2', origin: 'fine-tuned',
     name: { he: 'ScoutReader 2: הקורא המהיר', en: 'ScoutReader 2: the fast reader' },
-    base: 'Qwen3-VL 2B + LoRA', weights: { he: 'כ־2 מיליארד, ותוספת LoRA', en: 'about 2 billion, plus a LoRA add-on' },
+    base: 'Qwen3-VL 2B + LoRA', weights: { he: '2.13 מיליארד, אחרי מיזוג תוספת ה־LoRA (קובץ של 4.3 GB)', en: '2.13 billion, with the LoRA add-on merged in (a 4.3 GB file)' }, runs: { he: 'הכרטיס הגרפי (GTX 1080, 8 GB), דרך תור הכרטיס', en: 'the graphics card (GTX 1080, 8 GB), through the card\'s queue' },
     arrived: { he: '1 בדצמבר 2026 (v0.18)', en: '1 Dec 2026 (v0.18)' },
     text: {
       he: 'קורא כל שדרה ראשון, בפחות משנייה, על הכרטיס הגרפי. כשקטלוג מכיר את מה שקרא וה־OCR מוצא את זה על השדרה, השדרה מסודרת בלי המודל הגדול. אומן במעבדה על שורות כותרת בעברית שצוירו בתוכנה ועל כמה מאות שדרות אמיתיות.',
@@ -53,7 +53,7 @@ export const MODELS = [
   {
     id: 'paddleocr-hebrew', origin: 'ready-made',
     name: { he: 'PaddleOCR לעברית', en: 'PaddleOCR Hebrew' },
-    base: 'PaddleOCR (Rivok/paddleocr-hebrew)', weights: null,
+    base: 'PaddleOCR (Rivok/paddleocr-hebrew)', weights: { he: '45 מיליון ב־4 קבצים: מוצא מילים וקורא (182 MB)', en: '45 million in 4 files: a word finder and a reader (182 MB)' }, runs: { he: 'המעבד: עד 16 ליבות מתוך 40, בעדיפות נמוכה', en: 'the CPU: up to 16 of 40 cores, at low priority' },
     arrived: { he: 'v0.16 (21 בנובמבר 2026)', en: 'v0.16 (21 Nov 2026)' },
     text: {
       he: 'מזהה אותיות (OCR) שאומן לעברית על ידי אחרים. בודק על כל שדרה שמה שהמודלים קראו באמת כתוב עליה, וכך עוצר כותרות שהומצאו. רץ על המעבד.',
@@ -67,7 +67,7 @@ export const MODELS = [
   {
     id: 'qwen3-vl-8b', origin: 'ready-made',
     name: { he: 'Qwen3-VL 8B: המודל הגדול', en: 'Qwen3-VL 8B: the big model' },
-    base: 'Qwen3-VL 8B Instruct (Ollama)', weights: { he: '8.8 מיליארד', en: '8.8 billion' },
+    base: 'Qwen3-VL 8B Instruct (Ollama)', weights: { he: '8.8 מיליארד (קובץ של 6.1 GB ב־Ollama)', en: '8.8 billion (a 6.1 GB file in Ollama)' }, runs: { he: 'הכרטיס הגרפי (GTX 1080, 8 GB), דרך תור הכרטיס', en: 'the graphics card (GTX 1080, 8 GB), through the card\'s queue' },
     arrived: { he: 'מודל ראייה קורא מדפים מ־v0.2 (15 באוקטובר 2026)', en: 'a vision model reads shelves since v0.2 (15 Oct 2026)' },
     text: {
       he: 'מודל כללי שרואה תמונה וכותב מה עליה. קורא כל שדרה שהקורא המהיר לא סידר, בשני הכיוונים, וגם עוזר לסדר כריכות. ההנחיות נכתבו לשדרות ספרים, המודל עצמו לא אומן כאן.',
@@ -81,7 +81,7 @@ export const MODELS = [
   {
     id: 'surya', origin: 'ready-made',
     name: { he: 'Surya OCR', en: 'Surya OCR' },
-    base: 'Surya', weights: null,
+    base: 'Surya', weights: { he: '758 מיליון: מוצא שורות (38 מיליון) וקורא (719 מיליון), 1.5 GB', en: '758 million: a line finder (38 million) and a reader (719 million), 1.5 GB' }, runs: { he: 'המעבד: עד 36 ליבות מתוך 40, בעדיפות הכי נמוכה (כ־30 שניות לכריכה)', en: 'the CPU: up to 36 of 40 cores, at the lowest priority (about 30 s a cover)' },
     arrived: { he: 'v0.4 (18 באוקטובר 2026)', en: 'v0.4 (18 Oct 2026)' },
     text: {
       he: 'מזהה אותיות שני. קורא את הטקסט בכריכות, ובודק שוב שדרה כש־PaddleOCR לא אישר את הקריאה.',
@@ -95,7 +95,8 @@ export const MODELS = [
   {
     id: 'tesseract', origin: 'ready-made',
     name: { he: 'Tesseract', en: 'Tesseract' },
-    base: 'Tesseract (heb+eng)', weights: null, arrived: null,
+    base: 'Tesseract (heb+eng)', weights: { he: 'לא מפורסם; קובצי השפה: עברית 0.96 MB, אנגלית 4.1 MB (Tesseract 4.1.1)', en: 'not published; language files: Hebrew 0.96 MB, English 4.1 MB (Tesseract 4.1.1)' }, runs: { he: 'המעבד', en: 'the CPU' },
+    arrived: null,
     text: {
       he: 'מזהה האותיות הוותיק. שובר שוויון כשלא ברור באיזה כיוון השדרה מודפסת, וקורא כריכה כשהאחרים לא קראו כלום.',
       en: 'The veteran text recogniser. It breaks ties when it is unclear which way up a spine is printed, and reads a cover when the others read nothing.',
@@ -150,7 +151,8 @@ export const MODELS = [
   {
     id: 'real-esrgan', origin: 'ready-made',
     name: { he: 'Real-ESRGAN: מחדד התמונות', en: 'Real-ESRGAN: the sharpener' },
-    base: 'realesrgan-x4plus', weights: null, arrived: null,
+    base: 'realesrgan-x4plus', weights: { he: '16.7 מיליון (קובץ של 33 MB)', en: '16.7 million (a 33 MB file)' }, runs: { he: 'הכרטיס הגרפי (Vulkan)', en: 'the graphics card (Vulkan)' },
+    arrived: null,
     text: {
       he: 'מחדד צילומי כריכות ושדרות להצגה, אחרי שהטקסט כבר נקרא מהצילום המקורי. רץ על הכרטיס הגרפי.',
       en: 'Sharpens cover and spine photos for showing, after their text was read from the photo as taken. It runs on the graphics card.',
