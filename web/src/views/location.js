@@ -75,6 +75,7 @@ export default async function locationView(root, [code], _query = null, preloade
 
     <h2>${t('loc.shelf')} <span class="count">${books.length}</span></h2>
     ${books.length ? '' : `<p class="muted">${t('loc.no_books')}</p>`}
+    ${books.length && data.last_photo_at ? `<p><a class="btn" href="/l/${l.code}/shelf">📚 ${t('shelf.see')}</a></p>` : ''}
     ${noFront || noBack ? `<div class="note covers-card"><p>📷 ${[noFront ? t('loc.covers_front', { n: noFront }) : '', noBack ? t('loc.covers_back', { n: noBack }) : '']
       .filter(Boolean).join(t('loc.covers_and'))}. ${t('loc.covers_points', pts)}</p>
       <p><a class="btn primary small" href="/l/${l.code}/add">📸 ${t('capture.start')}</a></p></div>` : ''}
@@ -88,7 +89,7 @@ export default async function locationView(root, [code], _query = null, preloade
             <span class="muted small">${t('loc.seen', { when: timeAgo(b.last_seen) })}${b.lacks_front ? ` · <span title="${esc(t('loc.no_front'))}" aria-label="${esc(t('loc.no_front'))}">📷</span>` : ''}</span>
             ${b.missed_visits ? `<span class="tag muted small" title="${esc(t('loc.missed', { n: b.missed_visits }))}">❔ ${t('loc.missed_tag')}</span>` : ''}
             ${b.waiting?.others ? `<span class="waiting">👥 ${t('watch.waiting', { n: b.waiting.others, mine: b.waiting.mine })}</span>` : ''}
-            <span class="row"><button class="chip" data-kind="taken">${t('loc.took')}</button></span>
+            <span class="row"><button class="chip" data-kind="taken">${t('loc.took')}</button>${b.spine ? ` <a class="small" href="/l/${l.code}/shelf?book=${b.id}">📍 ${t('shelf.where')}</a>` : ''}</span>
           </div>
           ${bookPic(b, { href: `/l/${l.code}/b/${b.id}`, attrs: 'data-book' }).strip}
         </li>`).join('')}

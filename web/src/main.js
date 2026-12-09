@@ -44,6 +44,7 @@ import outlinesView from './views/outlines.js';
 import spineCheckView from './views/spinecheck.js';
 import offersView from './views/offers.js';
 import helpView, { helpLibraryView } from './views/help.js';
+import shelfView from './views/shelf.js';
 
 const routes = [
   [/^\/$/, mapView],
@@ -53,6 +54,7 @@ const routes = [
   [/^\/l\/([A-Za-z0-9]{4,10})\/edit$/, editLocationView],
   [/^\/l\/([A-Za-z0-9]{4,10})\/check$/, shelfCheckView],
   [/^\/l\/([A-Za-z0-9]{4,10})\/help$/, helpLibraryView],
+  [/^\/l\/([A-Za-z0-9]{4,10})\/shelf$/, shelfView],
   [/^\/l\/([A-Za-z0-9]{4,10})$/, locationView],
   [/^\/(?:queue|scan\/[0-9a-f-]{36})$/, queueView], // /scan/<id>: links in older e-mails
   [/^\/add$/, addLocationView],

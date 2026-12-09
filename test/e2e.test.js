@@ -99,6 +99,16 @@ async function seed() {
   for (const title of ['Spine one', 'Spine two', 'Spine three']) {
     S.outline.push((await one(`INSERT INTO scan_items(scan_id, title, via, decision, frame_path) VALUES ($1, $2, 'vision', 'approved', 't/scan-e2e-1_x.jpg') RETURNING id`, [S.scan, title])).id);
   }
+  // A shelf photo of the library with two approved books outlined (/l/:code/shelf), and the
+  // book waiting in the queue outlined on it too (the queue's pulled-out-of-the-shelf picture).
+  await sharp({ create: { width: 800, height: 600, channels: 3, background: '#6b4f33' } }).jpeg().toFile(join(tmp, 'uploads/t/shelf-e2e.jpg'));
+  for (const [book, x] of [[S.book, 0.2], [S.book2, 0.5]]) {
+    const g = await one(`INSERT INTO sightings(book_id, location_id, user_id, kind, status) VALUES ($1, $2, $3, 'seen', 'approved') RETURNING id`, [book, S.location, S.reader]);
+    await c.query(`INSERT INTO scan_items(scan_id, title, via, book_id, decision, sighting_id, frame_path, spot) VALUES ($1, 'Shelf book', 'vision', $2, 'approved', $3, 't/shelf-e2e.jpg', $4)`,
+      [S.scan, book, g.id, { poly: [[x, 0.1], [x + 0.1, 0.1], [x + 0.1, 0.8], [x, 0.8]] }]);
+  }
+  await c.query(`UPDATE scan_items SET frame_path = 't/shelf-e2e.jpg', spot = $2 WHERE scan_id = $1 AND title = 'Deep Work'`,
+    [S.scan, { poly: [[0.7, 0.1], [0.78, 0.1], [0.78, 0.8], [0.7, 0.8]] }]);
   // The lab's suggestion for the second one.
   writeFileSync(join(tmp, 'suggestions.json'), JSON.stringify({ finder: 'test finder', items: { [S.outline[1]]: [{ poly: [[0.5, 0.1], [0.6, 0.1], [0.6, 0.6], [0.5, 0.6]], score: 0.9 }] } }));
   await c.end();
@@ -182,7 +192,7 @@ for (const who of ['visitor', 'reader', 'admin']) {
 
 const SCREENS = () => [
   '/', '/about', '/comic', '/search', '/top', '/login', '/places', '/c/il', `/b/${S.book}`,
-  `/l/${S.code}`, `/l/${S.code}/b/${S.book}`, `/l/${S.code}/check`,
+  `/l/${S.code}`, `/l/${S.code}/b/${S.book}`, `/l/${S.code}/check`, `/l/${S.code}/shelf`,
   { path: '/queue', signedIn: true }, { path: `/scan/${S.scan}`, signedIn: true },
   { path: '/books', signedIn: true }, { path: `/books/${S.myBook}`, signedIn: true }, { path: '/books/add', signedIn: true, camera: true },
   { path: '/offers', signedIn: true }, { path: '/me', signedIn: true }, { path: '/settings', signedIn: true },

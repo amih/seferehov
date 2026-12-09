@@ -1,4 +1,5 @@
 import { scrollToY } from '../frame.js';
+import { shelfPlay } from '../shelfplay.js';
 import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
 import { esc, toast, nextLook } from '../ui.js';
@@ -187,7 +188,10 @@ export default async function queueView(root) {
     answerSituation(sit, { kind, code: b.dataset.code, name: name.value.trim() || undefined, friend_name: friend.value.trim() || undefined });
   });
 
+  let play = null; // the shelf picture of the book shown (shelfplay.js)
+  const onShelf = (i) => !!(i.frame && i.poly && i.shelf?.some((m) => m.item === i.id));
   function render() {
+    play?.destroy(); play = null;
     current = next();
     // From the map's camera, unsure where: the question comes before its books.
     const ask = current?.situation === 'ask' ? sitOf(current) : null;
@@ -226,6 +230,7 @@ export default async function queueView(root) {
       <div id="qhead">${header()}</div>
       ${sitOf(i) ? situationHtml(sitOf(i), false, sitOpen) : ''}
       <p class="muted small">${(i.sources?.length ? i.sources : [i.source]).map((x) => esc(t(`queue.from_${x}`))).join(' + ')} · ${i.code ? `<a href="/l/${i.code}">${esc(i.location_name || t('free_library'))}</a>` : `<a href="/books">${t('queue.my_books')}</a>${i.owner && i.owner !== 'mine' ? ` · ${ownerLabel(i)}` : ''}`}${i.decision === 'later' ? ` · ${t('queue.was_later')}` : ''}</p>
+      ${onShelf(i) ? '<div id="qshelf"></div>' : ''}
       ${big ? `<a href="${esc(i.frame || big)}" target="_blank" class="big-pic ${i.crop ? 'crop' : ''}"><img src="${esc(big)}" alt="${t('scan.photo_of')}"></a>` : ''}
       <div class="approve-book">
         ${i.cover_url && big !== i.cover_url ? `<img class="cover" src="${esc(i.cover_url)}" alt="">` : ''}
@@ -237,7 +242,7 @@ export default async function queueView(root) {
         </form>
       </div>
       ${i.back ? `<a href="${esc(i.back)}" target="_blank" class="big-pic back-pic"><img src="${esc(i.back)}" alt="${t('queue.back_cover')}"></a>` : ''}
-      ${i.crop && i.frame ? `<p><a class="small" href="${esc(i.frame)}" target="_blank">${t('queue.whole_photo')}</a></p>` : ''}
+      ${i.crop && i.frame && !onShelf(i) ? `<p><a class="small" href="${esc(i.frame)}" target="_blank">${t('queue.whole_photo')}</a></p>` : ''}
       ${i.crop && i.crop_hidden ? `<p class="note small">${t('queue.crop_hidden')}</p>` : ''}
       ${i.code && !i.book_id && ['photo', 'video'].includes(i.source) ? `<p class="note small">${t('check.queue_hint')} <a href="/l/${i.code}/check">🔎 ${t('check.title')}</a></p>` : ''}
       <div class="decide${i.crop ? ' six' : ''}">
@@ -256,6 +261,13 @@ export default async function queueView(root) {
     </section>`;
     readyAt = Date.now() + 700;
     attachSteps(root);
+    // Where on the shelf photo this spine stood: pulled out of it and turned to its covers.
+    play?.destroy();
+    play = onShelf(i) ? shelfPlay(root.querySelector('#qshelf'), {
+      photo: i.frame, mode: 'one',
+      spines: i.shelf.map((m) => (m.item === i.id ? { poly: m.poly, title: shownTitle, authors: shownAuthor ? [shownAuthor] : [], front: i.front ?? i.cover_url, back: i.back } : { poly: m.poly })),
+      start: Math.max(0, i.shelf.findIndex((m) => m.item === i.id)),
+    }) : null;
 
     const form = root.querySelector('#f');
     root.querySelector('.decide').onclick = async (e) => {
@@ -304,5 +316,5 @@ export default async function queueView(root) {
   }
   render();
   poll();
-  return () => { stopped = true; };
+  return () => { stopped = true; play?.destroy(); };
 }

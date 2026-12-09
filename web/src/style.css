@@ -417,6 +417,41 @@ button.big-btn { font: inherit; text-align: start; width: 100%; }
 @keyframes book-out { to { transform: translateX(-180%) rotate(-12deg); opacity: 0; } }
 @keyframes book-in { from { transform: translateX(180%) rotate(12deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .shot-anim .anim-book { animation-duration: .01s !important; } }
+
+/* The shelf (web/src/shelfplay.js): the shelf photo, the book pulled out of it, turned over. */
+.shelfplay { margin: 8px 0 16px; }
+.sp-stage { position: relative; margin: 0 auto; width: 100%; perspective: 1000px; overflow: hidden; border-radius: 8px;
+  background: #1d1a16; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.sp-stage .sp-photo { display: block; width: 100%; height: 100%; }
+.sp-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sp-out { fill: transparent; stroke: rgba(255, 255, 255, .5); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.sp-out.on { stroke: #f2c14e; }
+.sp-gap { fill: #0b0906; stroke: none; pointer-events: none; }
+.sp-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); opacity: 0; transition: opacity .4s; pointer-events: none; }
+.sp-stage.out .sp-dim { opacity: 1; }
+.sp-lift { position: absolute; pointer-events: none; transform-origin: center; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .65)); z-index: 2; }
+.sp-px { position: absolute; inset: 0; background-repeat: no-repeat; }
+.sp-px.lying { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); }
+.sp-book { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; z-index: 3; }
+.sp-face { position: absolute; top: 0; left: 0; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  border-radius: 2px 5px 5px 2px; overflow: hidden; box-shadow: 0 8px 22px rgba(0, 0, 0, .55); background: #e9e2d0; }
+.sp-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sp-face.sp-spine { border-radius: 2px; background: #3a3128; }
+.sp-face.sp-pages { border-radius: 1px; background: repeating-linear-gradient(90deg, #f3ecdc 0 2px, #d9cfb8 2px 3px); }
+.sp-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px;
+  text-align: center; color: #3a3128; background: linear-gradient(160deg, #efe6d2, #d8cbb0); }
+.sp-missing b { font-size: 1.05rem; }
+.sp-missing span { font-size: .9rem; }
+.sp-missing .cam-icon { width: 56px; height: 56px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 1.6rem; background: #fff; border: 1px solid #b9a98a; }
+.sp-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.sp-bar .sp-prev, .sp-bar .sp-next { font-size: 1.6rem; line-height: 1; padding: 6px 14px; flex: none; }
+.sp-cap { flex: 1; text-align: center; min-height: 2.6em; }
+.shelfplay.one .sp-cap { text-align: start; }
+.sp-frames { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
+.sp-frames button { flex: none; padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.sp-frames button.on { border-color: #f2c14e; }
+.sp-frames img { display: block; height: 64px; border-radius: 4px; }
+.sp-frames span { display: block; font-size: .75rem; }
 .shot-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 10px; margin: 0 0 8px; }
 .shot-pair figure { margin: 0; text-align: center; }
 .shot-pair img, .shot-none { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: #000; border-radius: 8px; display: block; }
@@ -960,3 +995,4 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .thread .msg.mine { margin-inline-start: auto; background: #e3f0dc; }
 .thread .msg.unread { box-shadow: 0 0 0 2px #9cdb8e inset; }
 .thread form textarea { flex: 1; min-width: 0; }
+

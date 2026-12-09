@@ -27,6 +27,11 @@ const ITEM_SQL = `
          NOT ${CROP_SHOWN_SQL} AS crop_hidden,
          s.id AS scan_id, s.kind, s.source, s.owner, s.friend_name, l.code, l.name AS location_name, s.capture_id AS session, s.situation,
          b.id AS book_id, b.title AS book_title, b.authors AS book_authors, b.cover_url, b.year,
+         -- The front cover to show when the spine is pulled out of the shelf photo (shelfplay.js):
+         -- a reader's photo of it at a library, else the catalogue's.
+         COALESCE('/uploads/' || (SELECT p.path FROM sightings x JOIN photos p ON p.id = x.photo_id
+                                   WHERE x.book_id = b.id AND x.status = 'approved' ORDER BY x.created_at DESC LIMIT 1),
+                  b.front_url, b.cover_url) AS front,
          COALESCE(i.confidence, CASE i.quality WHEN 'high' THEN 85 WHEN 'medium' THEN 40 ELSE 20 END) AS confidence,
          COALESCE(i.confidence_why, CASE i.quality WHEN 'high' THEN 'catalogue' WHEN 'medium' THEN 'read' ELSE 'low' END) AS confidence_why
     FROM scan_items i JOIN scans s ON s.id = i.scan_id LEFT JOIN locations l ON l.id = s.location_id

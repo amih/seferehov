@@ -3,6 +3,7 @@ import { navigate } from '../nav.js';
 import { esc, timeAgo, toast, awayText, photoPlaceText } from '../ui.js';
 import { t } from '../i18n.js';
 import { todoTabs, queueCountStale } from '../todo.js';
+import { shelfPlay } from '../shelfplay.js';
 
 const flag = (f) => (f ? `<p class="note">⚠️ ${t('mod.private')}: ${(f.snippets ?? []).map((x) => `<mark>${esc(x)}</mark>`).join(' ')} <span class="muted small">${esc(f.reason ?? '')}</span></p>` : '');
 const yesNo = (v) => t(v ? 'review.yes' : 'review.no');
@@ -87,6 +88,13 @@ export default async function reviewView(root) {
       const box = sh.nextElementSibling;
       box.hidden = !box.hidden;
       sh.textContent = t(box.hidden ? 'review.shelf' : 'review.shelf_hide');
+      // The spine pulled out of the shelf photo and turned to its covers (shelfplay.js), once.
+      const s = sightings.find((x) => String(x.id) === sh.closest('li')?.dataset.id);
+      const e2 = s?.evidence;
+      if (!box.hidden && e2?.poly && !box._play) {
+        box.innerHTML = ''; box.className = 'ev-play'; // not the plain photo's styles
+        box._play = shelfPlay(box, { photo: e2.shelf, mode: 'one', spines: [{ poly: e2.poly, title: s.title, authors: [], front: e2.cover || s.cover_url || null, back: e2.back }] });
+      }
       return;
     }
     const b = e.target.closest('button[data-d]');
