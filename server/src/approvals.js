@@ -23,7 +23,7 @@ import { autoTrustSoon } from './trust.js';
 const UNDO_DAYS = 14;
 
 const ITEM_SQL = `
-  SELECT i.id, i.title, i.author, i.isbn13, i.via, i.matched, i.quality, i.frame_path, i.crop_path, i.back_path, i.decision, i.sources,
+  SELECT i.id, i.title, i.author, i.isbn13, i.via, i.matched, i.quality, i.frame_path, i.crop_path, i.back_path, i.decision, i.sources, i.spot,
          NOT ${CROP_SHOWN_SQL} AS crop_hidden,
          s.id AS scan_id, s.kind, s.source, s.owner, s.friend_name, l.code, l.name AS location_name, s.capture_id AS session, s.situation,
          b.id AS book_id, b.title AS book_title, b.authors AS book_authors, b.cover_url, b.year,
@@ -44,9 +44,28 @@ async function flipCrop(item) {
   return to;
 }
 
-const publicItem = ({ frame_path, crop_path, back_path, ...i }) => ({
+// poly: where on the shelf photo the spine stood (fractions of the photo), for the queue's
+// "pulled out of the shelf" picture (web/src/shelfplay.js); none when an admin hid the outline.
+const polyOf = (spot) => (Array.isArray(spot?.poly) && !spot.hidden ? spot.poly : null);
+const publicItem = ({ frame_path, crop_path, back_path, spot, ...i }) => ({
   ...i, frame: frame_path && `/uploads/${frame_path}`, crop: crop_path && `/uploads/${crop_path}`, back: back_path && `/uploads/${back_path}`,
+  poly: polyOf(spot),
 });
+
+// The other spines outlined on the same photos (the reader's own scans), by photo.
+async function shelfMates(items) {
+  const frames = [...new Set(items.filter((i) => i.frame_path && polyOf(i.spot)).map((i) => i.frame_path))];
+  if (!frames.length) return new Map();
+  const rows = await many(
+    `SELECT id, frame_path, spot FROM scan_items
+      WHERE scan_id = ANY($1::uuid[]) AND frame_path = ANY($2::text[]) AND spot IS NOT NULL
+        AND coalesce(decision, '') NOT IN ('declined', 'merged', 'skipped')`,
+    [[...new Set(items.map((i) => i.scan_id))], frames]);
+  const by = new Map();
+  for (const r of rows) if (polyOf(r.spot)) by.set(r.frame_path, [...(by.get(r.frame_path) ?? []), { item: r.id, poly: r.spot.poly }]);
+  return by;
+}
+const withMates = (mates) => (i) => ({ ...publicItem(i), shelf: i.frame_path && polyOf(i.spot) ? (mates.get(i.frame_path) ?? []) : null });
 
 // A cover photo from the queue becomes a photo of the book (the same file, re-encoded already).
 const photoOf = async (path, userId, kind) => path && (await one(
@@ -433,7 +452,7 @@ export default async function approvalRoutes(app) {
         GROUP BY c.id ORDER BY c.created_at`,
       [req.user.id],
     );
-    return { items: items.map(publicItem), processing, wait, situations: situations.filter((x) => x.n), help_days: config.helpAfterDays, ...(await counts(req.user.id)) };
+    return { items: items.map(withMates(await shelfMates(items))), processing, wait, situations: situations.filter((x) => x.n), help_days: config.helpAfterDays, ...(await counts(req.user.id)) };
   });
 
   app.post('/api/queue/:id', {
@@ -547,7 +566,7 @@ export default async function approvalRoutes(app) {
       await db.query(`UPDATE scans SET status = 'done' WHERE id = $1 AND status = 'confirmed'`, [item.scan_id]);
     });
     const back = await one(`${ITEM_SQL} WHERE i.id = $1`, [item.id]);
-    return { item: publicItem(back), ...(await counts(req.user.id)) };
+    return { item: withMates(await shelfMates([back]))(back), ...(await counts(req.user.id)) };
   });
 
   app.get('/api/locations/:code/shelf-check', { preHandler: requireUser() }, async (req, reply) => {

@@ -257,3 +257,21 @@ test('to-do counts: help and fixes for trusted readers; review lists for reviewe
   assert.ok('texts' in (await get(owner, '/api/todo')).json());
   assert.equal((await app.inject({ url: '/api/todo' })).statusCode, 401);
 });
+
+test('queue: where on the photo each spine stood, and the other spines on that photo (an admin-hidden outline is left out)', { skip }, async () => {
+  const u = await h.reader({ trust: 1, name: 'Queue shelf' });
+  const s = await scan({ user: u.id });
+  const poly = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.5], [0.1, 0.5]];
+  const mine = await item(s.id, { title: 'Pulled out', frame: 't/q1.webp' });
+  const mate = await item(s.id, { title: 'Beside it', frame: 't/q1.webp' });
+  const hid = await item(s.id, { title: 'Hidden outline', frame: 't/q1.webp' });
+  await q(`UPDATE scan_items SET spot = $2 WHERE id = $1`, [mine.id, { poly }]);
+  await q(`UPDATE scan_items SET spot = $2 WHERE id = $1`, [mate.id, { poly: poly.map(([x, y]) => [x + 0.2, y]) }]);
+  await q(`UPDATE scan_items SET spot = $2 WHERE id = $1`, [hid.id, { poly, hidden: true, by: 'admin' }]);
+  const items = (await get(u, '/api/queue')).json().items;
+  const it = items.find((x) => x.id === mine.id);
+  assert.deepEqual(it.poly, poly);
+  assert.ok(!('spot' in it));
+  assert.deepEqual(it.shelf.map((x) => x.item).sort(), [mate.id, mine.id].sort());
+  assert.equal(items.find((x) => x.id === hid.id).poly, null);
+});
