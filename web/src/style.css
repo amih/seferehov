@@ -998,3 +998,13 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .thread .msg.unread { box-shadow: 0 0 0 2px #9cdb8e inset; }
 .thread form textarea { flex: 1; min-width: 0; }
 
+/* Lists of books with their spine pictures: each book is one framed block, with space between
+   blocks, so a spine picture plainly belongs to the text in its own frame (Ami, 9 Dec 2026). */
+.books > li, .recent-list > li, .review > li, .where {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px; margin: 0 0 10px; }
+.books > li:last-child, .recent-list > li:last-child, .review > li:last-child { margin-bottom: 0; }
+.books.taken > li { opacity: .75; }
+/* In its frame on a phone, the spine goes from edge to edge of the frame (not of the screen). */
+@media (max-width: 700px) {
+  .review > li > .spine-wide { width: calc(100% + 20px); margin-inline: -10px; }
+}
