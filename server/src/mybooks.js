@@ -9,6 +9,7 @@ import { readForm } from './multipart.js';
 import { locationByCode, visibleTo, distanceTo, splitAuthors, recordSighting } from './locations.js';
 import { parseLatLon } from './util.js';
 import { bookDetails, missingParts } from './details.js';
+import { homeShelfOf } from './shelf.js';
 
 const LIST_SQL = `
   SELECT m.id, m.created_at, m.placed_at, m.owner, m.friend_name, m.public, m.offer, m.price, m.condition, m.offer_note,
@@ -73,6 +74,10 @@ export default async function myBookRoutes(app) {
   });
 
   // One of the reader's books, for its own page: large pictures and the back-cover text.
+  // My home shelf photos, and one of them with its books in shelf order (shelf.js; /books/shelf).
+  app.get('/api/my-books/shelf', { preHandler: requireUser() }, async (req) =>
+    homeShelfOf(req.user.id, { frame: req.query?.frame, book: req.query?.book }));
+
   app.get('/api/my-books/:id', { preHandler: requireUser() }, async (req, reply) => {
     const m = await one(
       `SELECT m.*, p.path AS front_path, p.created_at AS front_at, pb.path AS back_path, pb.created_at AS back_at, l.code, l.name AS location_name

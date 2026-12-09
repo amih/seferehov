@@ -424,6 +424,9 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
 - **The library's card under the map** shows the library's own photo; when it has none, its best shelf photo (a tap opens the shelf); never a picture of one book.
 - **Book lists with spine pictures** (library page, My books, shelf check, the queue's recent list, review, "where it is") show each book in its own framed block, so a spine picture plainly belongs to its own title.
 
+- **Choosing the photo** (9 Dec 2026): in a street library every shelf photo with known books is listed above the shelf ("Choose a shelf photo (13)", with each photo's book count), so the reader picks the shelf or area to swipe through.
+- **Diagonal and lying books**: each spine is straightened by its own angle as it comes out (from its outline), a slanted book a little, a lying book a quarter turn. A book with no front cover shows its spine across the empty cover, under "No cover photo yet" and the 📷.
+- **My shelves at home, `/books/shelf`** (private, the reader's own): from "My books" → 📚 My shelves. A grid of every home shelf photo of mine with known books (books approved into My books); choose one, then the same pull-out, turn and swipe. A missing cover can be photographed right there (no distance rule at home); it is saved on that book in My books. Only the reader's own photos taken at home; never another reader's, never shown to anyone else (`GET /api/my-books/shelf`, `homeShelfOf` in `server/src/shelf.js`).
 ## Measured accuracy (2026-10-21)
 
 On 60 synthetic Hebrew back covers with known text, word accuracy was:

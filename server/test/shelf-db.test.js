@@ -86,3 +86,33 @@ test('the best photo, its books in order, covers and what is missing; nothing pr
   assert.deepEqual((await app.inject({ method: 'GET', url: `/api/locations/${empty.code}/shelf` })).json().spines, []);
   assert.equal((await app.inject({ method: 'GET', url: '/api/locations/ZZZZZZ/shelf' })).statusCode, 404);
 });
+
+test('my shelves at home: only my own home photos, choose a photo first, then its books', { skip }, async () => {
+  const other = await h.reader({ trust: 1, name: 'Someone else' });
+  const [a, b, c] = await Promise.all(['Home left', 'Home right', 'Not mine'].map((tt) => h.book(tt, ['Y'])));
+  const mine = (bk, user) => one(`INSERT INTO my_books(user_id, book_id) VALUES ($1, $2) RETURNING id`, [user.id, bk.id]);
+  const homeScan = async (user) => (await one(`INSERT INTO scans(user_id, status, source, owner, media) VALUES ($1, 'confirmed', 'photo', 'mine', '[]') RETURNING id`, [user.id])).id;
+  const item = (scan, frame, bk, mb, poly, decision = 'approved') => q(`INSERT INTO scan_items(scan_id, title, via, book_id, decision, my_book_id, frame_path, spot)
+    VALUES ($1, $2, 'vision', $3, $4, $5, $6, $7)`, [scan, bk.title, bk.id, decision, mb.id, frame, { poly }]);
+  const s1 = await homeScan(reader);
+  const ma = await mine(a, reader), mb2 = await mine(b, reader);
+  await q(`UPDATE books SET cover_url = 'https://covers.example/h.jpg' WHERE id = $1`, [a.id]);
+  await item(s1, 't/home1.webp', b, mb2, box(0.6, 0.1));
+  await item(s1, 't/home1.webp', a, ma, box(0.1, 0.1));
+  await item(s1, 't/home1.webp', a, ma, box(0.3, 0.1), 'declined');
+  const s2 = await homeScan(other);
+  await item(s2, 't/other.webp', c, await mine(c, other), box(0.1, 0.1));
+
+  const { homeShelfOf } = await import('../src/shelf.js');
+  const list = await homeShelfOf(reader.id);
+  assert.equal(list.spines.length, 0, 'no photo chosen yet');
+  assert.deepEqual(list.frames.map((f) => f.photo), ['/uploads/t/home1.webp'], 'only my own home photos');
+  const s = await homeShelfOf(reader.id, { frame: list.frames[0].id });
+  assert.deepEqual(s.spines.map((x) => x.title), ['Home left', 'Home right'], 'shelf order, declined left out');
+  assert.equal(s.spines[0].front, 'https://covers.example/h.jpg');
+  assert.equal(s.spines[0].my_book_id, ma.id);
+  assert.equal(s.spines[1].lacks_front, true);
+  assert.equal((await homeShelfOf(other.id, { frame: list.frames[0].id })).spines.length, 0, 'not someone else\'s photo');
+  const byBook = await homeShelfOf(reader.id, { book: b.id });
+  assert.equal(byBook.spines[byBook.start].title, 'Home right', 'starts at the book asked for');
+});

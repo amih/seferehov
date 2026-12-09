@@ -22,7 +22,7 @@ export default async function myBooksView(root) {
   <section class="page">
     <h1>${t('mybooks.title')}</h1>
     <p class="muted">${t('mybooks.lead')}</p>
-    <p class="row"><a class="btn primary" href="/books/add">${t('mybooks.add_btn')}</a><a class="btn" href="/invite">💌 ${t('invite.menu')}</a><span id="queue-link"></span></p>
+    <p class="row"><a class="btn primary" href="/books/add">${t('mybooks.add_btn')}</a><a class="btn" href="/books/shelf">📚 ${t('shelf.my_shelves')}</a><a class="btn" href="/invite">💌 ${t('invite.menu')}</a><span id="queue-link"></span></p>
     <div id="lists"><p class="muted">${t('loading')}</p></div>
   </section>`;
 

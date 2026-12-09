@@ -44,7 +44,7 @@ import outlinesView from './views/outlines.js';
 import spineCheckView from './views/spinecheck.js';
 import offersView from './views/offers.js';
 import helpView, { helpLibraryView } from './views/help.js';
-import shelfView from './views/shelf.js';
+import shelfView, { homeShelfView } from './views/shelf.js';
 
 const routes = [
   [/^\/$/, mapView],
@@ -61,6 +61,7 @@ const routes = [
   [/^\/search$/, searchView],
   [/^\/books$/, myBooksView],
   [/^\/books\/add$/, addMyBooksView],
+  [/^\/books\/shelf$/, homeShelfView],
   [/^\/books\/(\d+)$/, myBookView],
   [/^\/offers$/, offersView],
   [/^\/invite$/, inviteView],

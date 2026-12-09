@@ -71,7 +71,48 @@ export async function shelfOf(locId, { frame = null, book = null } = {}) {
   const start = book ? Math.max(0, spines.findIndex((s) => s.book_id === Number(book))) : 0;
   return {
     id: chosen.id, photo: up(chosen.frame_path), at: chosen.at, start,
-    frames: [...new Set([...frames.slice(0, 8), chosen])].map((f) => ({ id: f.id, photo: up(f.frame_path), n: f.n, at: f.at })),
+    frames: frames.map((f) => ({ id: f.id, photo: up(f.frame_path), n: f.n, at: f.at })),
     spines,
   };
+}
+
+// A reader's own home shelves (/books/shelf): only their own photos taken at home (no library),
+// only books they approved into "my books". Private: the route asks for the reader's login.
+const HOME_SHOWN = `s.user_id = $1 AND s.location_id IS NULL AND s.source IN ('photo', 'video')
+     AND i.frame_path IS NOT NULL AND i.decision = 'approved' AND m.user_id = $1
+     AND jsonb_typeof(i.spot->'poly') = 'array' AND NOT COALESCE((i.spot->>'hidden')::boolean, false)`;
+
+const HOME_FRAMES_SQL = `
+  SELECT i.frame_path, min(i.id)::int AS id, count(DISTINCT m.book_id)::int AS n, max(s.created_at) AS at,
+         bool_or(m.book_id = $2) AS has_book
+    FROM scan_items i JOIN scans s ON s.id = i.scan_id JOIN my_books m ON m.id = i.my_book_id
+   WHERE ${HOME_SHOWN}
+   GROUP BY i.frame_path
+   ORDER BY at DESC
+   LIMIT 200`;
+
+const HOME_SPINES_SQL = `
+  SELECT i.id AS item, i.spot->'poly' AS poly, CASE WHEN ${CROP_SHOWN_SQL} THEN i.crop_path END AS crop_path,
+         m.id AS my_book_id, b.id AS book_id, b.title, b.authors, b.front_url, b.cover_url, b.back_url,
+         fp.path AS front_photo, bp.path AS back_photo
+    FROM scan_items i JOIN scans s ON s.id = i.scan_id JOIN my_books m ON m.id = i.my_book_id JOIN books b ON b.id = m.book_id
+    LEFT JOIN photos fp ON fp.id = m.photo_id LEFT JOIN photos bp ON bp.id = m.back_photo_id
+   WHERE ${HOME_SHOWN} AND i.frame_path = $2`;
+
+export async function homeShelfOf(userId, { frame = null, book = null } = {}) {
+  const frames = await many(HOME_FRAMES_SQL, [userId, Number(book) || 0]);
+  const list = frames.map((f) => ({ id: f.id, photo: up(f.frame_path), n: f.n, at: f.at }));
+  if (!frames.length) return { photo: null, frames: [], spines: [] };
+  const chosen = frames.find((f) => f.id === Number(frame)) ?? (book && frames.find((f) => f.has_book)) ?? null;
+  if (!chosen) return { photo: null, frames: list, spines: [] }; // no photo picked yet: the reader chooses one
+  const rows = await many(HOME_SPINES_SQL, [userId, chosen.frame_path]);
+  const spines = shelfOrder(rows.map((r) => ({
+    item: r.item, poly: r.poly, book_id: Number(r.book_id), my_book_id: Number(r.my_book_id), title: r.title, authors: r.authors ?? [],
+    crop: up(r.crop_path),
+    front: up(r.front_photo) ?? r.front_url ?? r.cover_url ?? null,
+    back: up(r.back_photo) ?? r.back_url ?? null,
+    lacks_front: !r.front_photo && !r.front_url && !r.cover_url, lacks_back: !r.back_photo && !r.back_url,
+  })));
+  const start = book ? Math.max(0, spines.findIndex((s) => s.book_id === Number(book))) : 0;
+  return { id: chosen.id, photo: up(chosen.frame_path), at: chosen.at, start, frames: list, spines };
 }

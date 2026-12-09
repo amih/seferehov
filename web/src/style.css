@@ -453,6 +453,12 @@ button.big-btn { font: inherit; text-align: start; width: 100%; }
 .sp-frames button.on { border-color: #f2c14e; }
 .sp-frames img { display: block; height: 64px; border-radius: 4px; }
 .sp-frames span { display: block; font-size: .75rem; }
+.sp-frames img { height: 84px; }
+.sp-choose { font-size: 1rem; margin: 6px 0 2px; }
+.sp-frames.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; overflow: visible; }
+.sp-frames.grid button { border: 1px solid #d8ccb4; background: #fff; border-radius: 8px; overflow: hidden; text-align: start; }
+.sp-frames.grid img { width: 100%; height: 180px; object-fit: cover; border-radius: 0; }
+.sp-frames.grid span { padding: 6px 8px; font-size: .85rem; }
 .shot-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 10px; margin: 0 0 8px; }
 .shot-pair figure { margin: 0; text-align: center; }
 .shot-pair img, .shot-none { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: #000; border-radius: 8px; display: block; }

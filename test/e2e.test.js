@@ -194,7 +194,7 @@ const SCREENS = () => [
   '/', '/about', '/comic', '/search', '/top', '/login', '/places', '/c/il', `/b/${S.book}`,
   `/l/${S.code}`, `/l/${S.code}/b/${S.book}`, `/l/${S.code}/check`, `/l/${S.code}/shelf`,
   { path: '/queue', signedIn: true }, { path: `/scan/${S.scan}`, signedIn: true },
-  { path: '/books', signedIn: true }, { path: `/books/${S.myBook}`, signedIn: true }, { path: '/books/add', signedIn: true, camera: true },
+  { path: '/books', signedIn: true }, { path: `/books/${S.myBook}`, signedIn: true }, { path: '/books/add', signedIn: true, camera: true }, { path: '/books/shelf', signedIn: true },
   { path: '/offers', signedIn: true }, { path: '/me', signedIn: true }, { path: '/settings', signedIn: true },
   { path: '/invite', signedIn: true }, `/invite/${S.invite}`, { path: `/invite/${S.invite}`, admin: true }, `/b/${S.book3}`, `/r/${S.reader}`,
   { path: '/add', signedIn: true }, { path: `/l/${S.code}/edit`, signedIn: true }, { path: `/l/${S.code}/add`, signedIn: true, camera: true },
