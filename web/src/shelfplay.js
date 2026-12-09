@@ -37,8 +37,33 @@ function spinePixels(photo, sp, aspect) {
   const bg = `background-image: url("${encodeURI(photo)}"); background-size: ${(100 / e.w).toFixed(3)}% ${(100 / e.h).toFixed(3)}%;
     background-position: ${e.w >= 1 ? 0 : ((e.x1 / (1 - e.w)) * 100).toFixed(3)}% ${e.h >= 1 ? 0 : ((e.y1 / (1 - e.h)) * 100).toFixed(3)}%;
     clip-path: polygon(${clip});`;
-  const lying = e.w * aspect > e.h; // in pixels: wider than tall
-  return { e, bg, lying };
+  // The spine's long side and its angle, in photo pixels (x scaled by the aspect). rot turns it upright
+  // (long side vertical) the short way: diagonal books straighten a little, lying books a quarter turn.
+  const q = sp.poly.map(([x, y]) => [x * aspect, y]);
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [a, b] = len(q[0], q[1]) >= len(q[1], q[2]) ? [q[0], q[1]] : [q[1], q[2]];
+  const L = Math.max(len(q[0], q[1]), len(q[1], q[2])), S = Math.min(len(q[0], q[1]), len(q[1], q[2]));
+  const theta = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  let rot = -90 - theta;
+  while (rot < -90) rot += 180;
+  while (rot >= 90) rot -= 180;
+  const lying = Math.abs(rot) > 45;
+  return { e, bg, lying, rot, L, S };
+}
+
+// The spine's box of photo pixels at the book's scale, centred and turned by deg (inside a face that clips it).
+// extra scales it further (the small strip under a missing cover).
+function pixelsTurned(g, deg, extra = 1) {
+  const w = g.box.width * g.k * extra, h = g.box.height * g.k * extra;
+  return `<div class="sp-px turned" style="${g.bg.replace(/"/g, '&quot;')} width:${w.toFixed(1)}px; height:${h.toFixed(1)}px;
+    transform: translate(-50%, -50%) rotate(${deg.toFixed(1)}deg)"></div>`;
+}
+
+// The spine lying across under a missing cover, so the reader sees which book this is.
+function stripUnder(g, Wb) {
+  const thick = g.S * g.H * g.k, long = g.Hb; // the spine at the book's scale, upright
+  const extra = Math.min(48 / thick, (Wb - 28) / long);
+  return `<div class="sp-miss-spine" style="width:${(long * extra).toFixed(1)}px; height:${(thick * extra).toFixed(1)}px">${pixelsTurned(g, g.rot - 90, extra)}</div>`;
 }
 
 export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddCover = null, bookHref = null }) {
@@ -99,10 +124,10 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
     const W = stage.clientWidth, H = stage.clientHeight;
     const p = spinePixels(photo, sp, aspect);
     const box = { left: p.e.x1 * W, top: p.e.y1 * H, width: p.e.w * W, height: p.e.h * H };
-    const tall = Math.max(box.width, box.height), thin = Math.min(box.width, box.height);
     const Hb = Math.min(H * 0.72, 420);
-    const D = Math.max(Hb * 0.05, Math.min(Hb * 0.3, (Hb * thin) / tall)); // the book's thickness
-    return { ...p, box, W, H, Hb, D };
+    const D = Math.max(Hb * 0.05, Math.min(Hb * 0.3, (Hb * p.S) / p.L)); // the book's thickness
+    const k = Hb / (p.L * H); // the spine's long side (photo heights → stage px) grows to the book's height
+    return { ...p, box, W, H, Hb, D, k };
   };
 
   // A book: front, back, spine and the edge of its pages, as faces of a box.
@@ -114,12 +139,13 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
     const side = heb ? 90 : -90; // Hebrew books are bound on the right
     const spineFace = `<div class="sp-face sp-spine" style="width:${D}px; height:${Hb}px; left:${(Wb - D) / 2}px;
       transform: rotateY(${side}deg) translateZ(${Wb / 2}px)">
-      <div class="sp-px${g.lying ? ' lying' : ''}" style="${g.bg}${g.lying ? `width:${Hb}px; height:${D}px;` : ''}"></div></div>`;
+      ${pixelsTurned(g, g.rot)}</div>`;
     const pages = `<div class="sp-face sp-pages" style="width:${D}px; height:${Hb}px; left:${(Wb - D) / 2}px;
       transform: rotateY(${-side}deg) translateZ(${Wb / 2}px)"></div>`;
     const frontFace = front ? `<div class="sp-face sp-front" style="transform: translateZ(${D / 2}px)"><img src="${esc(sp.front)}" alt=""></div>`
       : `<div class="sp-face sp-front sp-missing" style="transform: translateZ(${D / 2}px)">
           <b dir="auto">${esc(sp.title ?? '')}</b><span>${t('shelf.no_front')}</span>
+          ${stripUnder(g, Wb)}
           ${onAddCover ? `<button type="button" class="cam-icon" aria-label="${esc(t('shelf.add_front'))}" title="${esc(t('shelf.add_front'))}">📷</button>` : ''}</div>`;
     const backFace = sp.back ? `<div class="sp-face sp-back" style="transform: rotateY(180deg) translateZ(${D / 2}px)"><img src="${esc(sp.back)}" alt=""></div>`
       : `<div class="sp-face sp-back sp-missing" style="transform: rotateY(180deg) translateZ(${D / 2}px)"></div>`;
@@ -152,8 +178,8 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
     px.setAttribute('style', g.bg);
     lift.hidden = false;
     const dx = g.W / 2 - (g.box.left + g.box.width / 2), dy = g.H / 2 - (g.box.top + g.box.height / 2);
-    const k = g.Hb / Math.max(g.box.width, g.box.height);
-    const upright = g.lying ? ' rotate(-90deg)' : '';
+    const { k } = g;
+    const upright = ` rotate(${g.rot.toFixed(1)}deg)`;
     const built = buildBook(sp, g); // the cover loads while the spine moves
     await anim(lift, [{ transform: 'none' }, { transform: 'translate(0, -4%) scale(1.08)', offset: 0.3 },
       { transform: `translate(${dx}px, ${dy}px) scale(${k})${upright}` }], 900);
@@ -184,8 +210,8 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
     book.hidden = true; book.getAnimations().forEach((a) => a.cancel());
     lift.hidden = false;
     const dx = g.W / 2 - (g.box.left + g.box.width / 2), dy = g.H / 2 - (g.box.top + g.box.height / 2);
-    const k = g.Hb / Math.max(g.box.width, g.box.height);
-    await anim(lift, [{ transform: `translate(${dx}px, ${dy}px) scale(${k})${g.lying ? ' rotate(-90deg)' : ''}` }, { transform: 'none' }], 550, 'ease-in');
+    const { k } = g;
+    await anim(lift, [{ transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(${g.rot.toFixed(1)}deg)` }, { transform: 'none' }], 550, 'ease-in');
     lift.hidden = true; lift.getAnimations().forEach((a) => a.cancel());
     stage.classList.remove('out');
     gap.setAttribute('points', '');
