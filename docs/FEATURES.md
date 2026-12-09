@@ -415,6 +415,15 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
 - **Times added to the trace** where they were missing: the spine cutter (`ms`, also still in its note), Tesseract and the script guard.
 - **Backfill:** `node --env-file=../.env scripts/model-calls-backfill.js [--days 365] [--dry]` reads the trace files of the past year; it can run any number of times (a step already counted is skipped). Not yet run on the server.
 
+## The shelf: each book pulled out of the photo (9 Dec 2026)
+- **`/l/<code>/shelf`** shows the library's best shelf photo (the one with the most approved books outlined on it; other photos below, with their book counts) with every book's outline. One book at a time **comes out of the photo**: its own pixels, cut to its outline, lift out of exactly where it stood and glide to the middle, then the book **turns to its front cover, then its back cover**. A swipe (or ‹ ›, or the arrow keys) puts it back in its gap and pulls out the next book on that side (the photo's own left and right, in Hebrew too); a tap on a book in the photo pulls that one. Hebrew books turn the other way (bound on the right). With "reduce motion" the turns are instant.
+- **No front cover yet:** the front says "no cover photo yet" with a 📷; at the library (within 300 m) it opens the camera for the front cover (the same upload and points as on the book's page), elsewhere it says a cover photo can be added at the library. No back cover: the book stays on its front, and the caption says so.
+- **Pictures used:** a reader's photo of the front at any library, else the catalogue's front or cover; for the back a reader's photo, else the catalogue's. Only street libraries' photos and approved books, never a home shelf, never who took the photo (`GET /api/locations/:code/shelf?frame=&book=`, `server/src/shelf.js`; shelf order = rows top to bottom, then left to right).
+- **From the library page:** "📚 see the shelf" above the book list, and "📍 where it stands" on each book that has a spine picture (opens the shelf at that book, on a photo it is in).
+- **The same picture in approve mode:** the reader's queue shows where on the shelf photo the spine came from (pulled out and turned to its covers, once, with an "again" button; the other spines on that photo outlined); the admin review's "shelf photo" opens the same picture.
+- **The library's card under the map** shows the library's own photo; when it has none, its best shelf photo (a tap opens the shelf); never a picture of one book.
+- **Book lists with spine pictures** (library page, My books, shelf check, the queue's recent list, review, "where it is") show each book in its own framed block, so a spine picture plainly belongs to its own title.
+
 ## Measured accuracy (2026-10-21)
 
 On 60 synthetic Hebrew back covers with known text, word accuracy was:
