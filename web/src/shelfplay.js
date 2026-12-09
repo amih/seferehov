@@ -233,16 +233,39 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
   const step = (d) => { if (spines.length) show(cur < 0 ? 0 : (cur + d + spines.length) % spines.length); };
 
   // Swipe: left brings the book to the right of this one (the photo's own sides, in Hebrew too).
+  // Fingers use touch events: a real swipe drifts a little up or down, and the browser then takes it as a
+  // scroll and cancels the pointer events (pointerup never comes). Once a move is mostly sideways we keep it.
+  const swipe = (dx, dy) => { if (!one && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) { step(dx < 0 ? 1 : -1); return true; } return false; };
+  let t0 = null;
+  stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, side: false } : null; }, { passive: true });
+  stage.addEventListener('touchmove', (e) => {
+    if (!t0 || one) return;
+    const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+    if (!t0.side && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) t0.side = true;
+    if (t0.side && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  stage.addEventListener('touchend', (e) => {
+    if (!t0) return;
+    const t = e.changedTouches[0], s0 = t0; t0 = null;
+    if (swipe(t.clientX - s0.x, t.clientY - s0.y)) return;
+    if (Math.abs(t.clientX - s0.x) < 12 && Math.abs(t.clientY - s0.y) < 12) {
+      const hit = document.elementFromPoint(t.clientX, t.clientY)?.closest?.('.sp-out');
+      if (hit && !one) { e.preventDefault(); show(Number(hit.dataset.i)); }
+    }
+  });
+  stage.addEventListener('touchcancel', () => { t0 = null; });
+  // Mouse.
   let downX = null, downY = null;
-  stage.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; });
+  stage.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { downX = e.clientX; downY = e.clientY; } });
   stage.addEventListener('pointerup', (e) => {
-    if (downX == null) return;
+    if (e.pointerType !== 'mouse' || downX == null) return;
     const dx = e.clientX - downX, dy = e.clientY - downY;
     downX = null;
-    if (!one && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) { step(dx < 0 ? 1 : -1); return; }
+    if (swipe(dx, dy)) return;
     const hit = e.target.closest?.('.sp-out');
     if (hit && !one) show(Number(hit.dataset.i));
   });
+  stage.addEventListener('dragstart', (e) => e.preventDefault());
   el.querySelector('.sp-prev')?.addEventListener('click', () => step(-1));
   el.querySelector('.sp-next')?.addEventListener('click', () => step(1));
   el.querySelector('.sp-again')?.addEventListener('click', () => show(cur < 0 ? start : cur));
