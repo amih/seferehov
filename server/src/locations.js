@@ -17,6 +17,7 @@ import { autoNameSoon } from './autoname.js';
 import { libraryQuotaOk, newReaderLimit, actionTime } from './guard.js';
 import { notePosition, noteNewLibrary } from './suspect.js';
 import { geoOf } from './geoip.js';
+import { shelfOf } from './shelf.js';
 
 const DUPLICATE_RADIUS_M = 25;
 const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|lightpanda/i;
@@ -313,6 +314,13 @@ export default async function locationRoutes(app) {
 
   // One book at one library: every picture of it taken there, the large covers and
   // the back-cover text found online, and whether it is still on the shelf.
+  // The library's best shelf photo with its books outlined in shelf order (shelf.js).
+  app.get('/api/locations/:code/shelf', async (req, reply) => {
+    const loc = await locationByCode(req.params.code);
+    if (!visibleTo(loc, req.user)) return reply.code(404).send({ error: 'not_found' });
+    return { location: { code: loc.code, name: loc.name, lat: loc.lat, lon: loc.lon }, ...(await shelfOf(loc.id, { frame: req.query.frame, book: req.query.book })) };
+  });
+
   app.get('/api/locations/:code/books/:id', async (req, reply) => {
     const loc = await locationByCode(req.params.code);
     if (!visibleTo(loc, req.user)) return reply.code(404).send({ error: 'not_found' });

@@ -6,12 +6,12 @@ import { one, many, q } from './db.js';
 import { currentUser, requireUser } from './auth.js';
 import { hasPublicName } from './mybooks.js';
 
-const center = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
-const extent = (poly) => {
+export const center = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+export const extent = (poly) => {
   const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
   return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
 };
-const overlap = (a1, a2, b1, b2) => Math.max(0, Math.min(a2, b2) - Math.max(a1, b1)) / Math.max(1e-6, Math.min(a2 - a1, b2 - b1));
+export const overlap = (a1, a2, b1, b2) => Math.max(0, Math.min(a2, b2) - Math.max(a1, b1)) / Math.max(1e-6, Math.min(a2 - a1, b2 - b1));
 
 // The books beside one spine on the same photo: on its shelf row (standing books, side by
 // side) or in its pile (books lying flat, one on another). Up to 2 each way, nearest first.
