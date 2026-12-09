@@ -17,7 +17,7 @@ import { autoNameSoon } from './autoname.js';
 import { libraryQuotaOk, newReaderLimit, actionTime } from './guard.js';
 import { notePosition, noteNewLibrary } from './suspect.js';
 import { geoOf } from './geoip.js';
-import { shelfOf } from './shelf.js';
+import { shelfOf, bestShelfPhoto } from './shelf.js';
 
 const DUPLICATE_RADIUS_M = 25;
 const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|lightpanda/i;
@@ -225,6 +225,8 @@ export default async function locationRoutes(app) {
         last_checked_at: loc.last_checked_at, created_at: loc.created_at,
         last_check: await one('SELECT state, created_at AS at FROM location_checks WHERE location_id = $1 ORDER BY created_at DESC LIMIT 1', [loc.id]),
         photo: photoUrls(photo),
+        // No photo of the library itself: its best shelf photo stands in for it (the map's card).
+        shelf_photo: photo ? null : await bestShelfPhoto(loc.id),
         place: loc.place_id ? await one('SELECT id, slug, name, name_he FROM places WHERE id = $1', [loc.place_id]) : null,
       },
       books, taken, activity, cover_points: { front: POINTS.coverFront, back: POINTS.coverBack }, my_pending: pending.n, my_pending_edits: pending.edits, my_scans: scans,

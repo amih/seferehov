@@ -984,6 +984,8 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .ls-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; }
 .ls-strip img { height: 56px; width: auto; max-width: none; border-radius: 4px; }
 .ls-strip img.ls-photo { height: 120px; }
+.ls-pic { margin: 4px 0 8px; }
+.ls-pic img.ls-photo { display: block; width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; }
 .ls-found { padding: .4em .7em; border-radius: 8px; background: color-mix(in srgb, var(--leaf) 30%, var(--card)); font-size: .92rem; }
 .pin.hit { background: var(--wood); }
 .pin.hit span { color: #fff; }

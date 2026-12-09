@@ -48,6 +48,13 @@ export function shelfOrder(spines) {
 
 const up = (p) => (p ? `/uploads/${p}` : null);
 
+// The library's best shelf photo (most approved books on it), for its card under the map when it
+// has no photo of its own: { id, photo } or null.
+export async function bestShelfPhoto(locId) {
+  const f = (await many(FRAMES_SQL, [locId, 0]))[0];
+  return f ? { id: f.id, photo: up(f.frame_path) } : null;
+}
+
 // opts.frame: a photo (its id from `frames`); opts.book: start at this book, on a photo it is in.
 export async function shelfOf(locId, { frame = null, book = null } = {}) {
   const frames = await many(FRAMES_SQL, [locId, Number(book) || 0]);

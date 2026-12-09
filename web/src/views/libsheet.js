@@ -1,6 +1,6 @@
 // A library in the map's sheet (stage 1 of docs/UX_REDESIGN_PLAN.md): one tap on its pin opens it
 // at half height: its name, how many books, when its shelves were last photographed, the latest
-// spines read there (or its photo), and three buttons: 📷 photograph a shelf, 🧭 directions, ⋯
+// its photo (or its best shelf photo), and three buttons: 📷 photograph a shelf, 🧭 directions, ⋯
 // (edit the details, the library is gone, print a sign). Raised to full height it is the whole
 // library page (views/location.js) inside the sheet, at /l/<code> (views/map.js).
 import { api } from '../api.js';
@@ -23,10 +23,10 @@ export function librarySummaryHtml(data, { found = [], newHere = null } = {}) {
   const place = l.place ? (lang() === 'he' && l.place.name_he) || l.place.name : null;
   const photographed = data.last_photo_at ? t('ls.photographed', { when: timeAgo(data.last_photo_at) })
     : l.last_checked_at ? t('loc.checked', { when: timeAgo(l.last_checked_at) }) : t('ls.not_photographed');
-  const strip = data.strip?.length
-    ? `<div class="ls-strip" aria-label="${esc(t('ls.strip'))}">${data.strip.map((s) =>
-      `<a href="/l/${l.code}/b/${s.book_id}"><img src="${esc(s.crop)}" alt="${esc(s.title)}" loading="lazy"></a>`).join('')}</div>`
-    : l.photo ? `<div class="ls-strip"><img class="ls-photo" src="${esc(l.photo.thumb ?? l.photo.url)}" alt="${esc(t('loc.photo_alt'))}"></div>` : '';
+  // The library's own photo; without one its best shelf photo; never a picture of one book (Ami, 9 Dec 2026).
+  const pic = l.photo ? { src: l.photo.thumb ?? l.photo.url, alt: t('loc.photo_alt'), href: null }
+    : l.shelf_photo ? { src: l.shelf_photo.photo, alt: t('ls.shelf_photo'), href: `/l/${l.code}/shelf?frame=${l.shelf_photo.id}` } : null;
+  const strip = pic ? `<div class="ls-pic">${pic.href ? `<a href="${esc(pic.href)}" aria-label="${esc(t('shelf.see'))}">` : ''}<img class="ls-photo" src="${esc(pic.src)}" alt="${esc(pic.alt)}" loading="lazy">${pic.href ? '</a>' : ''}</div>` : '';
   return `<div class="ls" data-code="${esc(l.code)}">
     <h2 class="sheet-title" dir="auto">${esc(l.name || t('free_library'))}</h2>
     <p class="muted small">${[place, books.length ? t('map.books', { n: books.length }) : t('map.no_books'), photographed].filter(Boolean).map(esc).join(' · ')}</p>

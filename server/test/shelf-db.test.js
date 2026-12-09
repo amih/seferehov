@@ -77,6 +77,10 @@ test('the best photo, its books in order, covers and what is missing; nothing pr
   const byId = (await app.inject({ method: 'GET', url: `/api/locations/${loc.code}/shelf?frame=${other.id}` })).json();
   assert.equal(byId.photo, '/uploads/t/frame2.webp');
 
+  // The map's card: no photo of the library itself, so its best shelf photo stands in.
+  const card = (await app.inject({ method: 'GET', url: `/api/locations/${loc.code}` })).json();
+  assert.equal(card.location.photo, null);
+  assert.equal(card.location.shelf_photo.photo, '/uploads/t/frame1.webp');
   // A library with no shelf photo: an empty answer, not an error.
   const empty = await h.library({ lat: 32.51, lon: 34.91 });
   assert.deepEqual((await app.inject({ method: 'GET', url: `/api/locations/${empty.code}/shelf` })).json().spines, []);
