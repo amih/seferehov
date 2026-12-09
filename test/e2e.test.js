@@ -644,7 +644,8 @@ test('review queue: a book report read from a shelf photo shows its spine, the s
       assert.equal(await li.locator('.spine-wide img').count(), 1);
       assert.match(await li.innerText(), lang === 'he' ? /צולם 2 שעות לפני ההעלאה/ : /photo taken 2 h before upload/);
       await li.locator('[data-shelf]').click();
-      assert.equal(await li.locator('.ev-shelf polygon').count(), 1);
+      // The shelf photo with the spine pulled out of it (shelfplay.js), its outline on the photo.
+      assert.equal(await li.locator('.ev-play .sp-out').count(), 1);
       await context.close();
     }
   } finally { await c.end(); }
