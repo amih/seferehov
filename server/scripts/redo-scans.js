@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const [userId, out] = args;
 const home = args.includes('--home');
 const only = args.slice(2).filter((a) => !a.startsWith('--'));
-const scans = await many(`SELECT * FROM scans WHERE user_id = $1 AND source IN ('photo', 'video') AND status = 'done'
+const scans = await many(`SELECT * FROM scans WHERE user_id = $1 AND source IN ('photo', 'video') AND status IN ('done', 'confirmed')
   ${home ? 'AND location_id IS NULL' : ''} ${only.length ? 'AND id = ANY($2)' : ''} ORDER BY created_at`, only.length ? [userId, only] : [userId]);
 const SAME = 0.8;
 const report = [];
