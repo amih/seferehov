@@ -956,7 +956,7 @@ export async function processScan(scan, { dry = false } = {}) {
     await drop(title ? `to the queue (${quality})` : 'dropped: no title');
     if (title) rows.push({ item, book, title, isbn, quality, lookupId });
   }
-  if (dry) return;
+  if (dry) return rows; // for scripts (redo-scans.js): what would be queued
   const rank = { high: 0, medium: 1, low: 2 };
   rows.sort((a, b) => rank[a.quality] - rank[b.quality]); // surest first
   for (const [n, { item, book, title, isbn, quality, lookupId }] of rows.entries()) {
