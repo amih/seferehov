@@ -422,7 +422,7 @@ button.big-btn { font: inherit; text-align: start; width: 100%; }
 .shelfplay { margin: 8px 0 16px; }
 .sp-stage img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .sp-stage { position: relative; margin: 0 auto; width: 100%; perspective: 1000px; overflow: hidden; border-radius: 8px;
-  background: #1d1a16; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  background: #1d1a16; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
 .sp-stage .sp-photo { display: block; width: 100%; height: 100%; }
 .sp-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sp-out { fill: transparent; stroke: rgba(255, 255, 255, .5); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: pointer; }
@@ -449,6 +449,38 @@ button.big-btn { font: inherit; text-align: start; width: 100%; }
 .sp-bar .sp-prev, .sp-bar .sp-next { font-size: 1.6rem; line-height: 1; padding: 6px 14px; flex: none; }
 .sp-cap { flex: 1; text-align: center; min-height: 2.6em; }
 .shelfplay.one .sp-cap { text-align: start; }
+/* The whole shelf, the tools under it, marking missed books, the note sheet (shelfplay.js, shelfnote.js). */
+.sp-stage.no-marks .sp-out { stroke: transparent; }
+.sp-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.sp-tools .btn, .sp-marks { min-height: 44px; }
+.sp-marks { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; cursor: pointer; }
+.sp-marks input { width: 20px; height: 20px; margin: 0; }
+.shelfplay.is-out .sp-play, .shelfplay.is-whole .sp-whole, .shelfplay.is-whole .sp-flag { display: none; }
+.shelfplay.marking .sp-bar, .shelfplay.marking .sp-tools { opacity: .35; pointer-events: none; }
+.shelfplay.marking .sp-out { stroke: rgba(255, 255, 255, .8); }
+.sp-markbar { position: sticky; top: calc(var(--top-h) + env(safe-area-inset-top) + 4px); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 6px;
+  background: #f2c14e; color: #1d1a16; border-radius: 8px; font-weight: 600; }
+.sp-markbar .sp-markn { flex: 1; }
+.sp-markbar .btn { min-height: 40px; }
+.sp-pins { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.sp-pin { position: absolute; width: 28px; height: 28px; margin: 0; padding: 0; transform: translate(-50%, -50%); border-radius: 50%;
+  border: 2px solid #fff; background: #d9402b; color: #fff; font: 700 13px/24px system-ui, sans-serif; text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .6); pointer-events: auto; cursor: pointer; }
+.sp-pin::before { content: ''; position: absolute; inset: -9px; } /* a 44 px target */
+.sp-mynotes { margin-top: 10px; font-size: .92rem; }
+.sp-mynotes ul { padding-inline-start: 18px; margin: 6px 0; }
+.sp-mynotes li { margin-bottom: 8px; }
+.note-reply { margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--card, #f4efe4); }
+.dialog-back.bottom { align-items: flex-end; padding: 0; }
+.dialog-back.bottom .dialog { max-width: 560px; border-radius: 18px 18px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.note-sheet h2 { font-size: 1.15rem; margin: 0 0 12px; padding-inline-end: 40px; }
+.note-sheet .sheet-x { float: inline-end; border: 0; background: none; font-size: 1.2rem; min-width: 44px; min-height: 44px; margin: -8px -8px 0 0; cursor: pointer; color: inherit; }
+.note-sheet .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.note-sheet .chip { min-height: 44px; padding: 8px 14px; border-radius: 99px; border: 1px solid #b9a98a; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.note-sheet .chip[aria-pressed="true"] { background: #1d1a16; border-color: #1d1a16; color: #fff; }
+.note-sheet .mark-btn { width: 100%; min-height: 48px; margin-bottom: 12px; }
+.note-sheet textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 8px; border: 1px solid #b9a98a; }
+.note-sheet .dialog-actions .btn { flex: 1; min-height: 48px; }
 .sp-frames { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
 .sp-frames button { flex: none; padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
 .sp-frames button.on { border-color: #f2c14e; }
@@ -1016,3 +1048,14 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 @media (max-width: 700px) {
   .review > li > .spine-wide { width: calc(100% + 20px); margin-inline: -10px; }
 }
+/* /admin#notes: readers' notes on shelf photos */
+.note-card { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 0; border-bottom: 1px solid #ddd3bf; }
+.note-photo { position: relative; flex: 0 1 420px; line-height: 0; }
+.note-photo img { width: 100%; display: block; border-radius: 6px; }
+.note-photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.note-photo polygon { fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.note-photo polygon.ok { stroke: #4caf50; }
+.note-photo polygon.flagged { stroke: #f2c14e; stroke-width: 3px; }
+.note-photo .sp-pin { line-height: 24px; }
+.note-meta { flex: 1 1 260px; }
+.note-meta textarea { width: 100%; box-sizing: border-box; }

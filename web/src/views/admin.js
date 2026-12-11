@@ -8,7 +8,7 @@ import { todoTabs } from '../todo.js';
 // For the admin only (English): the public pages search engines see, cover texts that
 // wait for a check, readers' reviews (to hide one), how the app is used (counts) with
 // Matomo's visitor numbers, and the readers one by one.
-const TABS = [['pages', 'Search pages'], ['texts', 'Cover texts'], ['reviews', 'Reviews'], ['stats', 'Activity'], ['readers', 'Readers'], ['mail', 'Mail log'], ['blocks', 'Blocks'], ['camera', 'Camera'], ['queue', 'Queue']];
+const TABS = [['pages', 'Search pages'], ['texts', 'Cover texts'], ['reviews', 'Reviews'], ['stats', 'Activity'], ['readers', 'Readers'], ['mail', 'Mail log'], ['blocks', 'Blocks'], ['camera', 'Camera'], ['queue', 'Queue'], ['notes', 'Shelf notes']];
 
 export default async function adminView(root) {
   const me = await getMe();
@@ -265,6 +265,33 @@ export default async function adminView(root) {
       ${d.told ? `<p class="muted small">${n(d.told)} waiting scans were already told.</p>` : ''}`;
   }
 
+  // Readers' notes on shelf photos (server/src/shelfnotes.js): the photo with its outlines (green:
+  // approved, grey: the rest) and the reader's pins (red, numbered); read it again, answer, close.
+  let notesStatus = 'open';
+  const KIND = { missed: 'many not found', wrong: 'read wrongly', blurry: 'blurred / cut', other: 'other', not_this: 'not this book', two: 'two in one outline', not_book: 'not a book', outline: 'outline misplaced' };
+  async function notesTab() {
+    const d = await api(`/api/admin/shelf-notes?status=${notesStatus}`);
+    const pts = (poly) => poly.map(([x, y]) => `${x},${y}`).join(' ');
+    return `<p><button class="btn small ${notesStatus === 'open' ? 'primary' : ''}" data-notes-status="open">Open (${n(d.counts.open)})</button>
+      <button class="btn small ${notesStatus === 'done' ? 'primary' : ''}" data-notes-status="done">Done (${n(d.counts.done)})</button></p>
+      ${d.notes.length ? d.notes.map((x) => `<div class="note-card" data-note="${x.id}">
+        <div class="note-photo"><img src="${esc(x.photo)}" alt="" loading="lazy">
+          <svg viewBox="0 0 1 1" preserveAspectRatio="none">${x.spines.map((sp) => `<polygon points="${pts(sp.poly)}" class="${sp.decision === 'approved' ? 'ok' : ''}"></polygon>`).join('')}
+            ${x.book?.poly ? `<polygon points="${pts(x.book.poly)}" class="flagged"></polygon>` : ''}</svg>
+          ${x.pins.map(([px, py], i) => `<span class="sp-pin" style="left:${px * 100}%; top:${py * 100}%">${i + 1}</span>`).join('')}</div>
+        <div class="note-meta">
+          <p><b>${when(x.at)}</b> · ${esc(x.reader ?? `#${x.user_id}`)} · ${x.library ? `<a href="/l/${esc(x.library.code)}/shelf">${esc(x.library.name ?? x.library.code)}</a>` : 'home shelf'}</p>
+          ${x.book ? `<p>About the book: <b dir="auto">${esc(x.book.title ?? '?')}</b></p>` : ''}
+          <p>${[...x.kinds.map((k) => KIND[k] ?? k), x.pins.length ? `${x.pins.length} pins` : ''].filter(Boolean).map(esc).join(' · ')}</p>
+          ${x.text ? `<p dir="auto">“${esc(x.text)}”</p>` : ''}
+          <p class="muted small">${x.spines.filter((sp) => sp.decision === 'approved').length} approved outlines, ${x.spines.length} in all on this photo</p>
+          <p class="row"><button class="btn small" data-note-reread="${x.id}">🔬 Read again (trace)</button></p>
+          ${x.status === 'open' ? `<textarea rows="2" dir="auto" placeholder="Answer the reader sees (optional)"></textarea>
+            <p><button class="btn small primary" data-note-done="${x.id}">Done</button></p>`
+    : `${x.reply ? `<p dir="auto">Answer: ${esc(x.reply)}</p>` : ''}<p><button class="btn small" data-note-reopen="${x.id}">Reopen</button></p>`}
+        </div></div>`).join('') : '<p class="muted">None.</p>'}`;
+  }
+
   async function show() {
     root.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === tab));
     body.innerHTML = '<p class="muted">Loading…</p>';
@@ -281,6 +308,7 @@ export default async function adminView(root) {
       if (tab === 'blocks') { body.innerHTML = await blocksTab(); return; }
       if (tab === 'camera') { body.innerHTML = await camera(); return; }
       if (tab === 'queue') { body.innerHTML = await queueTab(); return; }
+      if (tab === 'notes') { body.innerHTML = await notesTab(); return; }
       data ??= await api('/api/admin/overview');
       body.innerHTML = tab === 'stats' ? stats() : pages();
     } catch (e) {
@@ -337,6 +365,25 @@ export default async function adminView(root) {
   });
 
   body.addEventListener('click', async (e) => {
+    const ns = e.target.closest('[data-notes-status]');
+    if (ns) { notesStatus = ns.dataset.notesStatus; show(); return; }
+    const nd = e.target.closest('[data-note-done], [data-note-reopen]');
+    if (nd) {
+      nd.disabled = true;
+      const done = 'noteDone' in nd.dataset;
+      await api(`/api/admin/shelf-notes/${nd.dataset.noteDone ?? nd.dataset.noteReopen}`, { method: 'POST',
+        json: { action: done ? 'done' : 'reopen', reply: nd.closest('.note-card').querySelector('textarea')?.value ?? '' } })
+        .then(show, (err) => { toast(err.message); nd.disabled = false; });
+      return;
+    }
+    const rr = e.target.closest('[data-note-reread]');
+    if (rr) {
+      rr.disabled = true;
+      await api(`/api/admin/shelf-notes/${rr.dataset.noteReread}/reread`, { method: 'POST', json: {} })
+        .then((r) => { toast(r.full ? 'Reading the full-size photo…' : 'Reading the shelf thumbnail (the full photo is no longer kept)…'); navigate(`/admin/trace/${r.trace}`); },
+          (err) => { toast(err.message); rr.disabled = false; });
+      return;
+    }
     const bt = e.target.closest('[data-busy-tell]');
     if (bt) {
       if (!await confirmDialog('Email these readers that their photos wait longer than usual?', 'Send')) return;

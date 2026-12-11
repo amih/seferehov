@@ -46,6 +46,7 @@ import noteRoutes from './notes.js';
 import { guardRequest, startGuard } from './guard.js';
 import { startNewUserMailer } from './newuser.js';
 import abuseRoutes from './abuse.js';
+import shelfNoteRoutes from './shelfnotes.js';
 
 const app = Fastify({ logger: true, trustProxy: '127.0.0.1', bodyLimit: 1024 * 1024 });
 
@@ -98,6 +99,7 @@ await app.register(finderRoutes);
 await app.register(searchRoutes);
 await app.register(adminRoutes);
 await app.register(abuseRoutes);
+await app.register(shelfNoteRoutes);
 await app.register(outlineRoutes);
 await app.register(spineCheckRoutes);
 await app.register(busyRoutes);

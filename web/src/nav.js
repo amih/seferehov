@@ -91,29 +91,27 @@ export function takeArrival() { const a = arriving; arriving = null; return a; }
 const layersIn = (state) => Number(state?.layer) || 0; // older entries have layer: true (one)
 export function backCloses(onClose) {
   history.pushState({ ...history.state, layer: layersIn(history.state) + 1 }, '', location.href);
-  layerClose = onClose;
-  return () => { if (layerClose === onClose) history.back(); };
+  layers.push(onClose);
+  return () => { if (layers.at(-1) === onClose) history.back(); };
 }
-let layerClose = null;
+// Layers over layers (a sheet over a book pulled out of the shelf): Back closes the top one.
+const layers = [];
 // popstate: true when it only closed a layer or moved between a screen's own steps (the screen
 // stays as it is).
 export function closeLayer() {
-  if (layerClose) {
-    const f = layerClose;
-    layerClose = null;
-    f();
+  if (layers.length) {
+    layers.pop()();
     return true;
   }
   if (stepsShow && (history.state?.step || location.pathname === '/')) { stepsShow(history.state?.step ?? null); return true; }
   return false;
 }
-// Leaving the screen: close a layer that is open. Returns how many history entries the layers
+// Leaving the screen: close the layers that are open. Returns how many history entries the layers
 // and steps over the screen take (navigate() goes back past them, or takes the top one's place).
 function dropLayer() {
-  const f = layerClose;
-  layerClose = null;
+  const open = layers.splice(0).reverse();
   const n = layersIn(history.state);
-  if (f && n) f();
+  if (n) for (const f of open) f();
   return n;
 }
 

@@ -4,10 +4,14 @@
 // that side. Used by the library's shelf page (views/shelf.js) and, for one book, by the
 // approval queue and the admin review, to show where a spine came from.
 //
-// shelfPlay(el, { photo, spines, start, mode, onAddCover, bookHref })
+// shelfPlay(el, { photo, spines, start, mode, open, onAddCover, bookHref, onNote })
 //   spines: [{ poly: [[x, y] ×4] (fractions of the photo), title, authors, front, back, lacks_front, lacks_back }]
 //   mode: 'shelf' (swipe between books) or 'one' (just this book, played once, "again" button)
-// Returns { show(i), destroy() }.
+//   open: in 'shelf' mode, pull out `start` at once; else the page opens on the whole shelf, nothing
+//     covering it, and a tap on a book (or ▶ / ‹ ›) starts.
+//   onNote(spine | null): the 💬 note on the whole shelf (null) and the ⚑ on the book pulled out.
+// Returns { show(i), whole(), mark(pins), destroy() }: mark() lets the reader tap pins on the photo
+// where books were missed and resolves with them (null: cancelled).
 import { esc } from './ui.js';
 import { t } from './i18n.js';
 import { backCloses } from './nav.js';
@@ -66,16 +70,20 @@ function stripUnder(g, Wb) {
   return `<div class="sp-miss-spine" style="width:${(long * extra).toFixed(1)}px; height:${(thick * extra).toFixed(1)}px">${pixelsTurned(g, g.rot - 90, extra)}</div>`;
 }
 
-export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddCover = null, bookHref = null }) {
+export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', open = false, onAddCover = null, bookHref = null, onNote = null }) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const speed = reduce ? 0.01 : 1;
   const one = mode === 'one';
   let cur = -1, out = false, gen = 0, aspect = 1.33, closeLayer = null, dead = false;
   let pose = null; // the book's turn now: { deg, z, Wb, D }
+  let marking = null; // { pins: [[x, y]], done(pins | null) } while the reader marks missed books
 
   el.classList.add('shelfplay');
   if (one) el.classList.add('one');
   el.innerHTML = `
+    <div class="sp-markbar" hidden><span class="sp-markn"></span>
+      <button type="button" class="btn small primary sp-mark-done">${t('snote.mark_done')}</button>
+      <button type="button" class="btn small sp-mark-cancel">${t('snote.mark_cancel')}</button></div>
     <div class="sp-stage">
       <img class="sp-photo" src="${esc(photo)}" alt="">
       <div class="sp-dim"></div>
@@ -85,13 +93,21 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
       </svg>
       <div class="sp-lift" hidden><div class="sp-px"></div></div>
       <div class="sp-book" hidden></div>
+      <div class="sp-pins"></div>
     </div>
     <div class="sp-bar" dir="ltr">
       ${one ? '' : `<button type="button" class="btn sp-prev" aria-label="${esc(t('shelf.prev'))}" title="${esc(t('shelf.prev'))}">‹</button>`}
       <div class="sp-cap" dir="auto" aria-live="polite"></div>
       ${one ? `<button type="button" class="btn small sp-again">↻ ${t('shelf.again')}</button>`
     : `<button type="button" class="btn sp-next" aria-label="${esc(t('shelf.next'))}" title="${esc(t('shelf.next'))}">›</button>`}
-    </div>`;
+    </div>
+    ${one ? '' : `<div class="sp-tools">
+      <button type="button" class="btn small sp-play">${t('shelf.play')}</button>
+      <button type="button" class="btn small sp-whole">${t('shelf.whole')}</button>
+      <label class="sp-marks"><input type="checkbox" checked> ${t('shelf.marks')}</label>
+      ${onNote ? `<button type="button" class="btn small sp-flag">${t('shelf.flag')}</button>
+      <button type="button" class="btn small sp-note">${t('shelf.note')}</button>` : ''}
+    </div>`}`;
   const stage = el.querySelector('.sp-stage');
   const img = el.querySelector('.sp-photo');
   const gap = el.querySelector('.sp-gap');
@@ -99,9 +115,14 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
   const px = lift.firstElementChild;
   const book = el.querySelector('.sp-book');
   const cap = el.querySelector('.sp-cap');
+  const pinsEl = el.querySelector('.sp-pins');
+  const markbar = el.querySelector('.sp-markbar');
+  // The tools that fit: the whole shelf (nothing out) or a book pulled out.
+  const state = () => { el.classList.toggle('is-out', out); el.classList.toggle('is-whole', !out); };
+  const wholeCaption = () => { cap.innerHTML = `<span class="muted small">${t('shelf.whole_cap', { n: spines.length })}</span>`; };
 
   const fit = () => {
-    if (!img.naturalWidth) return;
+    if (!img.naturalWidth || marking) return;
     aspect = img.naturalWidth / img.naturalHeight;
     stage.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
     // The photo and the ‹ › bar fit on the screen without scrolling (at least 260 px high).
@@ -225,21 +246,59 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
     if (out && cur >= 0) await putBack(cur);
     if (my !== gen || dead) return;
     cur = i; out = true;
-    if (!one && !closeLayer) closeLayer = backCloses(() => { closeLayer = null; gen++; stopAll(); if (out) { out = false; putBack(cur); } });
+    if (!one && !closeLayer) closeLayer = backCloses(backIn);
+    state();
     preload(i);
     await pull(i, my);
   }
   const preload = (i) => { for (const j of [i - 1, i + 1]) { const s = spines[j]; if (s?.front) loadImg(s.front); if (s?.back) loadImg(s.back); } };
-  const step = (d) => { if (spines.length) show(cur < 0 ? 0 : (cur + d + spines.length) % spines.length); };
+  const step = (d) => { if (marking || !spines.length) return; show(cur < 0 ? (d > 0 ? 0 : spines.length - 1) : (cur + d + spines.length) % spines.length); };
+  // Back to the whole shelf: the book goes back into its place (the phone's Back does the same).
+  function backIn() {
+    closeLayer = null; gen++; stopAll();
+    if (out) { out = false; state(); putBack(cur).then(() => { if (!out) wholeCaption(); }); }
+  }
+  const whole = () => { if (closeLayer) closeLayer(); else if (out) backIn(); };
+
+  // Marking the books the reading missed: each tap puts a numbered pin; a tap on a pin takes it away.
+  const drawPins = () => {
+    pinsEl.innerHTML = (marking?.pins ?? []).map(([x, y], i) => `<button type="button" class="sp-pin" data-p="${i}" style="left:${(x * 100).toFixed(2)}%; top:${(y * 100).toFixed(2)}%" aria-label="${i + 1}">${i + 1}</button>`).join('');
+    el.querySelector('.sp-markn').textContent = t('snote.markbar', { n: marking?.pins.length ?? 0 });
+  };
+  function pinAt(cx, cy, target) {
+    const pin = target?.closest?.('.sp-pin');
+    if (pin) marking.pins.splice(Number(pin.dataset.p), 1);
+    else if (marking.pins.length < 80) {
+      const r = stage.getBoundingClientRect();
+      const x = (cx - r.left) / r.width, y = (cy - r.top) / r.height;
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) marking.pins.push([x, y]);
+    }
+    drawPins();
+  }
+  function mark(pins = []) {
+    whole();
+    return new Promise((resolve) => {
+      marking = { pins: pins.map((p) => [...p]), done: (r) => { marking = null; el.classList.remove('marking'); markbar.hidden = true; pinsEl.innerHTML = ''; fit(); resolve(r); } };
+      el.classList.add('marking');
+      stage.style.width = '100%'; // the photo as big as the screen allows: thin spines are easier to hit (it scrolls)
+      markbar.hidden = false;
+      drawPins();
+      markbar.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    });
+  }
+  el.querySelector('.sp-mark-done').addEventListener('click', () => marking?.done(marking.pins));
+  el.querySelector('.sp-mark-cancel').addEventListener('click', () => marking?.done(null));
+  // Zoomed in (pinch): a sideways move pans the photo, it does not change the book.
+  const zoomed = () => (visualViewport?.scale ?? 1) > 1.05;
 
   // Swipe: left brings the book to the right of this one (the photo's own sides, in Hebrew too).
   // Fingers use touch events: a real swipe drifts a little up or down, and the browser then takes it as a
   // scroll and cancels the pointer events (pointerup never comes). Once a move is mostly sideways we keep it.
-  const swipe = (dx, dy) => { if (!one && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) { step(dx < 0 ? 1 : -1); return true; } return false; };
+  const swipe = (dx, dy) => { if (!one && !marking && !zoomed() && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) { step(dx < 0 ? 1 : -1); return true; } return false; };
   let t0 = null;
   stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, side: false } : null; }, { passive: true });
   stage.addEventListener('touchmove', (e) => {
-    if (!t0 || one) return;
+    if (!t0 || one || marking || zoomed()) return;
     const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
     if (!t0.side && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) t0.side = true;
     if (t0.side && e.cancelable) e.preventDefault();
@@ -249,6 +308,7 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
     const t = e.changedTouches[0], s0 = t0; t0 = null;
     if (swipe(t.clientX - s0.x, t.clientY - s0.y)) return;
     if (Math.abs(t.clientX - s0.x) < 12 && Math.abs(t.clientY - s0.y) < 12) {
+      if (marking) { e.preventDefault(); pinAt(t.clientX, t.clientY, document.elementFromPoint(t.clientX, t.clientY)); return; }
       const hit = document.elementFromPoint(t.clientX, t.clientY)?.closest?.('.sp-out');
       if (hit && !one) { e.preventDefault(); show(Number(hit.dataset.i)); }
     }
@@ -262,6 +322,7 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
     const dx = e.clientX - downX, dy = e.clientY - downY;
     downX = null;
     if (swipe(dx, dy)) return;
+    if (marking) { if (Math.abs(dx) < 12 && Math.abs(dy) < 12) pinAt(e.clientX, e.clientY, e.target); return; }
     const hit = e.target.closest?.('.sp-out');
     if (hit && !one) show(Number(hit.dataset.i));
   });
@@ -269,8 +330,13 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
   el.querySelector('.sp-prev')?.addEventListener('click', () => step(-1));
   el.querySelector('.sp-next')?.addEventListener('click', () => step(1));
   el.querySelector('.sp-again')?.addEventListener('click', () => show(cur < 0 ? start : cur));
+  el.querySelector('.sp-play')?.addEventListener('click', () => show(cur < 0 ? start : cur));
+  el.querySelector('.sp-whole')?.addEventListener('click', whole);
+  el.querySelector('.sp-marks input')?.addEventListener('change', (e) => stage.classList.toggle('no-marks', !e.target.checked));
+  el.querySelector('.sp-note')?.addEventListener('click', () => onNote(null));
+  el.querySelector('.sp-flag')?.addEventListener('click', () => { if (out && cur >= 0) onNote(spines[cur]); });
   const onKey = (e) => {
-    if (one || e.target.closest?.('input, textarea')) return;
+    if (one || marking || e.target.closest?.('input, textarea')) return;
     if (e.key === 'ArrowLeft') step(-1);
     else if (e.key === 'ArrowRight') step(1);
   };
@@ -278,11 +344,12 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', onAddC
   const onResize = () => fit();
   addEventListener('resize', onResize);
 
-  ready.then(() => { fit(); if (!dead && spines.length) show(start); });
+  state();
+  ready.then(() => { fit(); if (dead || !spines.length) return; if (one || open) show(start); else wholeCaption(); });
 
   return {
-    show,
+    show, whole, mark,
     update(i, patch) { Object.assign(spines[i], patch); if (i === cur) { gen++; stopAll(); out = true; pull(i, gen); } },
-    destroy() { dead = true; gen++; document.removeEventListener('keydown', onKey); removeEventListener('resize', onResize); },
+    destroy() { dead = true; gen++; marking?.done(null); document.removeEventListener('keydown', onKey); removeEventListener('resize', onResize); },
   };
 }
