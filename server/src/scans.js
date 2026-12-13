@@ -752,10 +752,14 @@ export { confidenceOf };
 
 // dry: an admin's test upload (/admin/trace): read and looked up the same way, with
 // nothing saved but the trace.
-export async function processScan(scan, { dry = false } = {}) {
+// redo (scripts/redo-scans.js --add): an old scan read again from its kept photos in redo.dir;
+// only the readings redo.keep(rows) returns are added, on new frame pictures (tagged 'r', the
+// old ones and the kept copies stay as they are).
+export async function processScan(scan, { dry = false, redo = null } = {}) {
   if (scan.source === 'cover') return processCover(scan, { dry });
   const ctx = dry ? 'trace' : 'scan';
-  const dir = join(MEDIA_DIR, scan.id);
+  const dir = redo?.dir ?? join(MEDIA_DIR, scan.id);
+  const tag = redo ? 'r' : '';
   await setProgress(scan.id, { step: 'frames' });
   const images = [];
   for (const m of scan.media) {
@@ -814,10 +818,10 @@ export async function processScan(scan, { dry = false } = {}) {
     await prepareFast(readable, { scanId: dry ? null : scan.id }).catch((err) => log.warn({ err, scan: scan.id }, 'fast reader failed'));
   }
   for (const [i, { buffer: buf, fromVideo, t, sharp: sharpScore }] of images.entries()) {
-    if (!dry && i) await letCoversIn();
+    if (!dry && !redo && i) await letCoversIn();
     await setProgress(scan.id, { step: 'reading', done: i, total: images.length });
-    const frame = dry ? null : await saveFrameThumb(buf, scan.id, i);
-    if (!dry) await keepCopy(buf, scan.id, i).catch((err) => log.warn({ err, scan: scan.id }, 'keep copy failed'));
+    const frame = dry ? null : await saveFrameThumb(buf, scan.id, `${tag}${i}`);
+    if (!dry && !redo) await keepCopy(buf, scan.id, i).catch((err) => log.warn({ err, scan: scan.id }, 'keep copy failed'));
     await scope(fromVideo ? `frame ${i + 1}` : `photo ${i + 1}`, async () => {
       await step('image', { from_video: fromVideo, t: t ?? null, sharpness: sharpScore, blurry_below: BLURRY }, { image: buf });
       if (anySharp && sharpScore != null && sharpScore < BLURRY) {
@@ -957,10 +961,11 @@ export async function processScan(scan, { dry = false } = {}) {
     if (title) rows.push({ item, book, title, isbn, quality, lookupId });
   }
   if (dry) return rows; // for scripts (redo-scans.js): what would be queued
+  if (redo) rows.splice(0, rows.length, ...(await redo.keep(rows)));
   const rank = { high: 0, medium: 1, low: 2 };
   rows.sort((a, b) => rank[a.quality] - rank[b.quality]); // surest first
   for (const [n, { item, book, title, isbn, quality, lookupId }] of rows.entries()) {
-    const crop = item.crop ? await saveCropThumb(item.crop, scan.id, n) : null;
+    const crop = item.crop ? await saveCropThumb(item.crop, scan.id, `${tag}${n}`) : null;
     const saved = await one(
       `INSERT INTO scan_items(scan_id, title, author, isbn13, book_id, via, matched, frame_path, quality, crop_path, lookup_id, sources, trace_at, confidence, confidence_why, spot, crop_shape)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,

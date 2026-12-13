@@ -436,6 +436,21 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
 - **Admins, `/admin#notes`:** each note with the photo, its outlines (green: approved), the flagged book's outline and the pins; **Read again (trace)** reads the photo with today's pipeline and saves nothing (the full-size kept copy while it is kept, else the shelf thumbnail) and opens the trace; **Done** with an optional answer the reader sees; **Reopen**. The pins are a measure of what the spine cutter misses, not training labels.
 - Table `shelf_notes` (migration 068), `server/src/shelfnotes.js`: `POST /api/shelf-notes` (at most 40 an hour, up to 80 pins, 1,000 characters), `GET /api/shelf-notes/mine`, `GET/POST /api/admin/shelf-notes`. A reader's notes go when their account goes.
 
+## The profile page, simpler; swipe from anywhere on the shelf (13 Dec 2026)
+
+- **Profile (`/me`):** the reader's picture and screen name, large and centred, and nothing to edit until one of
+  them is tapped. Tapping the name turns it into a field with Save and Cancel; tapping the picture opens a sheet
+  from the bottom (add or replace the picture, go back to the Google picture or remove it; the phone's Back
+  closes it). Under them: the level, the points, a progress bar, libraries and reports in one line. Then one
+  plain list: my books, messages, books I am waiting for (opens in place), review queue (reviewers), my public
+  page, invite a friend, settings, suggestions and feedback (opens in place), about, sign out.
+- **The shelf animation:** a sideways swipe that starts anywhere on the page brings the next or previous book,
+  not only one that starts on the photo. Not in a sheet, a text box or a row that scrolls sideways (the photo
+  chooser). The single-book view in the queue and the review still swipes only on the photo.
+- **Re-reading old shelf photos into the queue** (`scripts/redo-scans.js --add`): a reader's old scans are read
+  again from the kept photos with today's pipeline, and only the books that no earlier reading found are added
+  to the queue, on new frame pictures; nothing decided before changes.
+
 ## Measured accuracy (2026-10-21)
 
 On 60 synthetic Hebrew back covers with known text, word accuracy was:

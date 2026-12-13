@@ -295,25 +295,43 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', open =
   // Fingers use touch events: a real swipe drifts a little up or down, and the browser then takes it as a
   // scroll and cancels the pointer events (pointerup never comes). Once a move is mostly sideways we keep it.
   const swipe = (dx, dy) => { if (!one && !marking && !zoomed() && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) { step(dx < 0 ? 1 : -1); return true; } return false; };
+  // A swipe can start anywhere on the page (not only on the photo), except in a sheet, a text box or
+  // something that scrolls sideways itself (the photo chooser). Taps count only on the photo.
+  const scrollsX = (n) => {
+    for (; n && n !== document.body; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+    }
+    return false;
+  };
   let t0 = null;
-  stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, side: false } : null; }, { passive: true });
-  stage.addEventListener('touchmove', (e) => {
+  const onStart = (e) => {
+    const n = e.target;
+    const inStage = stage.contains(n);
+    t0 = e.touches.length === 1 && el.isConnected && (inStage || (!one && !n.closest?.('.dialog-back, input, textarea, select, [contenteditable]') && !scrollsX(n)))
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY, side: false, inStage } : null;
+  };
+  const onMove = (e) => {
     if (!t0 || one || marking || zoomed()) return;
     const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
     if (!t0.side && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) t0.side = true;
     if (t0.side && e.cancelable) e.preventDefault();
-  }, { passive: false });
-  stage.addEventListener('touchend', (e) => {
+  };
+  const onEnd = (e) => {
     if (!t0) return;
     const t = e.changedTouches[0], s0 = t0; t0 = null;
     if (swipe(t.clientX - s0.x, t.clientY - s0.y)) return;
-    if (Math.abs(t.clientX - s0.x) < 12 && Math.abs(t.clientY - s0.y) < 12) {
+    if (s0.inStage && Math.abs(t.clientX - s0.x) < 12 && Math.abs(t.clientY - s0.y) < 12) {
       if (marking) { e.preventDefault(); pinAt(t.clientX, t.clientY, document.elementFromPoint(t.clientX, t.clientY)); return; }
       const hit = document.elementFromPoint(t.clientX, t.clientY)?.closest?.('.sp-out');
       if (hit && !one) { e.preventDefault(); show(Number(hit.dataset.i)); }
     }
-  });
-  stage.addEventListener('touchcancel', () => { t0 = null; });
+  };
+  const onCancel = () => { t0 = null; };
+  const touchOn = one ? stage : document; // one book (queue, review): only the photo
+  touchOn.addEventListener('touchstart', onStart, { passive: true });
+  touchOn.addEventListener('touchmove', onMove, { passive: false });
+  touchOn.addEventListener('touchend', onEnd);
+  touchOn.addEventListener('touchcancel', onCancel);
   // Mouse.
   let downX = null, downY = null;
   stage.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { downX = e.clientX; downY = e.clientY; } });
@@ -350,6 +368,10 @@ export function shelfPlay(el, { photo, spines, start = 0, mode = 'shelf', open =
   return {
     show, whole, mark,
     update(i, patch) { Object.assign(spines[i], patch); if (i === cur) { gen++; stopAll(); out = true; pull(i, gen); } },
-    destroy() { dead = true; gen++; marking?.done(null); document.removeEventListener('keydown', onKey); removeEventListener('resize', onResize); },
+    destroy() {
+      dead = true; gen++; marking?.done(null); document.removeEventListener('keydown', onKey); removeEventListener('resize', onResize);
+      touchOn.removeEventListener('touchstart', onStart); touchOn.removeEventListener('touchmove', onMove);
+      touchOn.removeEventListener('touchend', onEnd); touchOn.removeEventListener('touchcancel', onCancel);
+    },
   };
 }

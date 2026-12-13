@@ -855,3 +855,53 @@ test('the menu is short: profile, tasks, top and help, offers, about, settings (
   assert.ok(!items.some((x) => /חיפוש ספר|^\s*מפה/.test(x)), items.join(' | '));
   await context.close();
 });
+
+// A finger swipe through CDP (Playwright's touchscreen only taps).
+const swipeAt = async (page, x, y, dx) => {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, px) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y }] });
+  await touch('touchStart', x);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', x + (dx * i) / 8);
+  await touch('touchEnd');
+  await cdp.detach();
+};
+
+test('the shelf: a swipe that starts anywhere on the page (not only on the photo) brings the next book', { timeout: 60_000 }, async () => {
+  const { context, page, errors } = await phone();
+  await page.goto(`${base}/l/${S.code}/shelf?book=1`);
+  const cap = page.locator('.sp-cap');
+  await page.locator('.sp-cap b').waitFor({ timeout: 15_000 });
+  const first = await cap.innerText();
+  const h1 = await page.locator('.shelf-page h1').boundingBox();
+  await swipeAt(page, 300, h1.y + h1.height / 2, -200); // on the title, above the photo
+  await page.waitForFunction((f) => document.querySelector('.sp-cap')?.innerText !== f, first, { timeout: 10_000 });
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'shelf-swipe.png') });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('profile: the picture and the name; tapping the name edits it, tapping the picture opens its sheet', { timeout: 60_000 }, async () => {
+  const { context, page, errors } = await phone({ signedIn: true });
+  await page.goto(`${base}/me`);
+  await page.locator('.me-head h1').waitFor({ timeout: 10_000 });
+  assert.equal(await page.locator('.me-name-form').isVisible(), false, 'no field until the name is tapped');
+  assert.equal(await page.locator('input[type=file]').count(), 0, 'no upload button until the picture is tapped');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'me.png'), fullPage: true });
+  await page.locator('#name-show').tap();
+  const input = page.locator('.me-name-form input');
+  await input.waitFor({ state: 'visible' });
+  await input.fill('Reader2');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'me-name.png') });
+  await page.locator('.me-name-form .btn.primary').tap();
+  await page.waitForFunction(() => document.querySelector('.me-head h1')?.textContent === 'Reader2');
+  await page.locator('#pic').tap();
+  await page.locator('.me-pic-sheet input[type=file]').waitFor({ state: 'attached' });
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'me-pic.png') });
+  await page.goBack(); // the phone's Back closes the sheet, stays on the page
+  await page.locator('.me-pic-sheet').waitFor({ state: 'detached' });
+  assert.equal(new URL(page.url()).pathname, '/me');
+  await page.locator('#watches-box summary').tap();
+  await page.locator('#watches li').first().waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
