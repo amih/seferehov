@@ -874,7 +874,7 @@ test('the shelf: a swipe that starts anywhere on the page (not only on the photo
   const first = await cap.innerText();
   const h1 = await page.locator('.shelf-page h1').boundingBox();
   await swipeAt(page, 300, h1.y + h1.height / 2, -200); // on the title, above the photo
-  await page.waitForFunction((f) => document.querySelector('.sp-cap')?.innerText !== f, first, { timeout: 10_000 });
+  await page.waitForFunction(`document.querySelector('.sp-cap')?.innerText !== ${JSON.stringify(first)}`, null, { timeout: 10_000 });
   if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'shelf-swipe.png') });
   assert.deepEqual(errors, []);
   await context.close();
@@ -893,7 +893,7 @@ test('profile: the picture and the name; tapping the name edits it, tapping the 
   await input.fill('Reader2');
   if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'me-name.png') });
   await page.locator('.me-name-form .btn.primary').tap();
-  await page.waitForFunction(() => document.querySelector('.me-head h1')?.textContent === 'Reader2');
+  await page.waitForFunction("document.querySelector('.me-head h1')?.textContent === 'Reader2'");
   await page.locator('#pic').tap();
   await page.locator('.me-pic-sheet input[type=file]').waitFor({ state: 'attached' });
   if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'me-pic.png') });
