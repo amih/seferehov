@@ -275,3 +275,37 @@ test('queue: where on the photo each spine stood, and the other spines on that p
   assert.deepEqual(it.shelf.map((x) => x.item).sort(), [mate.id, mine.id].sort());
   assert.equal(items.find((x) => x.id === hid.id).poly, null);
 });
+
+test('queue: a home book already in My books is marked; "the same copy" adds nothing, is no verdict on the reading, and can be undone', { skip }, async () => {
+  const me = await h.reader({ trust: 1, name: 'Twice' });
+  const first = await scan({ user: me.id, location: null });
+  const kept = await item(first.id, { title: 'Emma', book: emma.id, crop: 't/emma.webp' });
+  assert.equal((await post(me, `/api/queue/${kept.id}`, { decision: 'approved' })).statusCode, 200);
+  const unread = await h.book('A long unusual title', ['Someone']);
+  await q('INSERT INTO my_books(user_id, book_id) VALUES ($1, $2)', [me.id, unread.id]);
+  const s = await scan({ user: me.id, location: null });
+  const again = await item(s.id, { title: 'Emma', book: emma.id });
+  const near = await item(s.id, { title: 'A long unusual titel' });
+  const fresh = await item(s.id, { title: 'Dune', book: dune.id });
+  const atLib = await item((await scan({ user: me.id })).id, { title: 'Emma', book: emma.id });
+  const friends = await scan({ user: me.id, location: null });
+  await q(`UPDATE scans SET owner = 'friend', friend_name = 'Dana' WHERE id = $1`, [friends.id]);
+  const danas = await item(friends.id, { title: 'Emma', book: emma.id });
+  const list = new Map((await get(me, '/api/queue')).json().items.map((i) => [Number(i.id), i.owned]));
+  assert.equal(list.get(Number(again.id)).pic, '/uploads/t/emma.webp');
+  assert.equal(list.get(Number(near.id)).title, 'A long unusual title');
+  for (const i of [fresh, atLib, danas]) assert.equal(list.get(Number(i.id)), null);
+
+  const copies = async () => (await one('SELECT count(*)::int AS n FROM my_books WHERE user_id = $1', [me.id])).n;
+  const n = await copies();
+  assert.equal((await post(me, `/api/queue/${fresh.id}`, { decision: 'same' })).statusCode, 409, 'not in My books');
+  assert.equal((await post(other, `/api/queue/${again.id}`, { decision: 'same' })).statusCode, 404);
+  assert.equal((await post(me, `/api/queue/${again.id}`, { decision: 'same' })).statusCode, 200);
+  const row = await one('SELECT decision, outcome, merged_into FROM scan_items WHERE id = $1', [again.id]);
+  assert.deepEqual([row.decision, row.outcome, Number(row.merged_into)], ['merged', null, Number(kept.id)]);
+  assert.equal(await copies(), n, 'no second copy');
+  const back = await post(me, `/api/queue/${again.id}/undo`, {});
+  assert.equal(back.statusCode, 200);
+  assert.ok(back.json().item.owned, 'marked again after the undo');
+  assert.equal((await one('SELECT merged_into FROM scan_items WHERE id = $1', [again.id])).merged_into, null);
+});

@@ -72,6 +72,36 @@ async function shelfMates(items) {
 }
 const withMates = (mates) => (i) => ({ ...publicItem(i), shelf: i.frame_path && polyOf(i.spot) ? (mates.get(i.frame_path) ?? []) : null });
 
+// Books from home photos that are in My books already: most often the same copy, photographed
+// twice. Marked in the queue (`owned`), with the copy on record to compare: its spine's
+// picture, title and date. The same catalogue book; for a reading no catalogue knew, a title
+// almost the same. Only copies of the same owner (mine, or that friend's) still at home.
+const OWNED_TITLE = 0.88;
+export async function ownedCopies(userId, items) {
+  const home = items.filter((i) => !i.code && !i.location_id);
+  if (!home.length) return new Map();
+  const mine = (await many(
+    `SELECT m.id, m.book_id, m.created_at, m.owner, m.friend_name, b.title, p.path AS photo, c.id AS item, c.crop_path
+       FROM my_books m JOIN books b ON b.id = m.book_id LEFT JOIN photos p ON p.id = m.photo_id
+       LEFT JOIN LATERAL (SELECT i.id, CASE WHEN ${CROP_SHOWN_SQL} THEN i.crop_path END AS crop_path
+                            FROM scan_items i WHERE i.my_book_id = m.id ORDER BY i.id DESC LIMIT 1) c ON true
+      WHERE m.user_id = $1 AND m.placed_at IS NULL ORDER BY m.id`, [userId])).map((m) => ({ ...m, norm: normTitle(m.title) }));
+  const out = new Map();
+  for (const i of home) {
+    const own = mine.filter((m) => m.owner === (i.owner ?? 'mine') && (m.friend_name ?? null) === (i.friend_name ?? null));
+    const read = normTitle(i.title);
+    const hit = i.book_id ? own.find((m) => Number(m.book_id) === Number(i.book_id))
+      : read.length >= 5 && own.find((m) => m.norm === read || (Math.abs(m.norm.length - read.length) <= 2 && titleSimilarity(m.title, i.title) >= OWNED_TITLE));
+    if (hit) out.set(i.id, hit);
+  }
+  return out;
+}
+const withOwned = (owned) => (i) => {
+  const m = owned.get(i.id);
+  const pic = m && (m.crop_path || m.photo);
+  return { ...i, owned: m ? { id: m.id, title: m.title, at: m.created_at, pic: pic ? `/uploads/${pic}` : null, spine: !!m.crop_path } : null };
+};
+
 // A cover photo from the queue becomes a photo of the book (the same file, re-encoded already).
 const photoOf = async (path, userId, kind) => path && (await one(
   'INSERT INTO photos(user_id, kind, path, thumb_path, cropped_at) VALUES ($1, $2, $3, $3, now()) RETURNING id', [userId, kind, path])).id;
@@ -457,7 +487,7 @@ export default async function approvalRoutes(app) {
         GROUP BY c.id ORDER BY c.created_at`,
       [req.user.id],
     );
-    return { items: items.map(withMates(await shelfMates(items))), processing, wait, situations: situations.filter((x) => x.n), help_days: config.helpAfterDays, ...(await counts(req.user.id)) };
+    return { items: items.map(withMates(await shelfMates(items))).map(withOwned(await ownedCopies(req.user.id, items))), processing, wait, situations: situations.filter((x) => x.n), help_days: config.helpAfterDays, ...(await counts(req.user.id)) };
   });
 
   app.post('/api/queue/:id', {
@@ -465,7 +495,7 @@ export default async function approvalRoutes(app) {
     config: { rateLimit: { max: 600, timeWindow: '1 hour' } },
   }, async (req, reply) => {
     const { decision, title, author, flip, across, why } = req.body ?? {};
-    if (!['approved', 'declined', 'later'].includes(decision)) return reply.code(400).send({ error: 'bad_request' });
+    if (!['approved', 'declined', 'later', 'same'].includes(decision)) return reply.code(400).send({ error: 'bad_request' });
     const item = await one(
       `SELECT i.* FROM scan_items i JOIN scans s ON s.id = i.scan_id
         WHERE i.id = $1 AND s.user_id = $2 AND s.status = 'done' AND (i.decision IS NULL OR i.decision = 'later')`,
@@ -473,6 +503,15 @@ export default async function approvalRoutes(app) {
     );
     if (!item) return reply.code(404).send({ error: 'not_found' });
     let scan = await one('SELECT * FROM scans WHERE id = $1', [item.scan_id]);
+    // "The same copy": it is in My books already, so nothing is added; folded into that copy's
+    // item like any book found twice. Not a verdict on the reading (no outcome).
+    if (decision === 'same') {
+      const copy = (await ownedCopies(req.user.id, [{ ...item, location_id: scan.location_id, owner: scan.owner, friend_name: scan.friend_name }])).get(item.id);
+      if (!copy) return reply.code(409).send({ error: 'not_owned' });
+      await q(`UPDATE scan_items SET decision = 'merged', merged_into = $2, decided_at = now() WHERE id = $1`, [item.id, copy.item]);
+      await closeIfDone(item.scan_id);
+      return { status: null, ...(await counts(req.user.id)) };
+    }
     // From the map's camera: the reader answers where the photos were taken first; approving a
     // book of a sure guess accepts the guess.
     if (scan.situation === 'ask' && decision === 'approved') return reply.code(409).send({ error: 'situation_first', session: scan.capture_id });
@@ -549,7 +588,7 @@ export default async function approvalRoutes(app) {
   app.post('/api/queue/:id/undo', { preHandler: requireUser() }, async (req, reply) => {
     const item = await one(
       `SELECT i.*, m.placed_at FROM scan_items i JOIN scans s ON s.id = i.scan_id LEFT JOIN my_books m ON m.id = i.my_book_id
-        WHERE i.id = $1 AND s.user_id = $2 AND i.decision IN ('approved', 'declined')
+        WHERE i.id = $1 AND s.user_id = $2 AND i.decision IN ('approved', 'declined', 'merged')
           AND i.decided_at > now() - interval '${UNDO_DAYS} days'`,
       [Number(req.params.id), req.user.id],
     );
@@ -566,12 +605,12 @@ export default async function approvalRoutes(app) {
         if (m) await db.query('DELETE FROM photos WHERE id = ANY($1)', [[m.photo_id, m.back_photo_id].filter(Boolean)]);
       }
       await db.query(
-        `UPDATE scan_items SET decision = NULL, decided_at = NULL, outcome = NULL, sighting_id = NULL, my_book_id = NULL, auto = false,
+        `UPDATE scan_items SET decision = NULL, decided_at = NULL, outcome = NULL, sighting_id = NULL, my_book_id = NULL, merged_into = NULL, auto = false,
                 help_off = help_off OR decided_by IS NOT NULL, decided_by = NULL, crop_path = COALESCE(crop_unflipped, crop_path), crop_unflipped = NULL, decline_why = NULL, text_across = false WHERE id = $1`, [item.id]);
       await db.query(`UPDATE scans SET status = 'done' WHERE id = $1 AND status = 'confirmed'`, [item.scan_id]);
     });
     const back = await one(`${ITEM_SQL} WHERE i.id = $1`, [item.id]);
-    return { item: withMates(await shelfMates([back]))(back), ...(await counts(req.user.id)) };
+    return { item: withOwned(await ownedCopies(req.user.id, [back]))(withMates(await shelfMates([back]))(back)), ...(await counts(req.user.id)) };
   });
 
   app.get('/api/locations/:code/shelf-check', { preHandler: requireUser() }, async (req, reply) => {

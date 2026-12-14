@@ -2,7 +2,7 @@ import { scrollToY } from '../frame.js';
 import { shelfPlay } from '../shelfplay.js';
 import { api, getMe } from '../api.js';
 import { navigate } from '../nav.js';
-import { esc, toast, nextLook } from '../ui.js';
+import { esc, toast, nextLook, timeAgo } from '../ui.js';
 import { t } from '../i18n.js';
 import { ownerLabel } from '../mybooks.js';
 import { todoTabs, setQueueCount } from '../todo.js';
@@ -48,6 +48,15 @@ function confidenceLine(i) {
   const level = c >= 75 ? 'high' : c >= 45 ? 'mid' : 'low';
   const mark = { high: '🟢', mid: '🟡', low: '🔴' }[level];
   return `<p class="small conf conf-${level}" title="${esc(t('conf.title'))}"><span aria-hidden="true">${mark}</span> ${t(`conf.${level}`)} · ${c}% · ${esc(t(`conf.why.${i.confidence_why}`) || i.confidence_why || '')}</p>`;
+}
+
+// The book is in My books already (server: ownedCopies), most often the same copy photographed
+// twice: the copy on record beside it, and one tap to say so. Approving adds a second copy.
+function ownedHtml(o) {
+  return `<div class="owned">${o.pic ? `<img src="${esc(o.pic)}" alt="" class="${o.spine ? 'spine' : ''}">` : ''}
+    <div><b>📚 ${t('queue.owned')}</b><br><span class="small"><span dir="auto">${esc(o.title)}</span> · ${esc(timeAgo(o.at))}</span>
+      <p class="small muted">${t('queue.owned_how')}</p>
+      <button type="button" class="btn primary" data-same>${t('queue.same')}</button></div></div>`;
 }
 
 export default async function queueView(root) {
@@ -102,10 +111,12 @@ export default async function queueView(root) {
     // 24 Nov 2026): high = approved for them (last 3 days), medium = wait for them, low = optional.
     const open = items.filter((i) => !skipped.has(i.id));
     const low = open.filter((i) => (i.confidence ?? 0) < 45).length;
+    const owned = open.filter((i) => i.owned).length;
     const rows = [
       counts.auto ? t('queue.sum_auto_html', { n: counts.auto }) : '',
       open.length - low ? t('queue.sum_mid_html', { n: open.length - low }) : '',
       low ? t('queue.sum_low_html', { n: low }) : '',
+      owned ? t('queue.sum_owned_html', { n: owned }) : '',
     ].filter(Boolean);
     const sum = rows.length ? `<ul class="queue-sum">${rows.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
     return `${done}${sum}${busy}`;
@@ -230,6 +241,7 @@ export default async function queueView(root) {
       <div id="qhead">${header()}</div>
       ${sitOf(i) ? situationHtml(sitOf(i), false, sitOpen) : ''}
       <p class="muted small">${(i.sources?.length ? i.sources : [i.source]).map((x) => esc(t(`queue.from_${x}`))).join(' + ')} · ${i.code ? `<a href="/l/${i.code}">${esc(i.location_name || t('free_library'))}</a>` : `<a href="/books">${t('queue.my_books')}</a>${i.owner && i.owner !== 'mine' ? ` · ${ownerLabel(i)}` : ''}`}${i.decision === 'later' ? ` · ${t('queue.was_later')}` : ''}</p>
+      ${i.owned ? ownedHtml(i.owned) : ''}
       ${onShelf(i) ? '<div id="qshelf"></div>' : ''}
       ${big ? `<a href="${esc(i.frame || big)}" target="_blank" class="big-pic ${i.crop ? 'crop' : ''}"><img src="${esc(big)}" alt="${t('scan.photo_of')}"></a>` : ''}
       <div class="approve-book">
@@ -268,6 +280,20 @@ export default async function queueView(root) {
       spines: i.shelf.map((m) => (m.item === i.id ? { poly: m.poly, title: shownTitle, authors: shownAuthor ? [shownAuthor] : [], front: i.front ?? i.cover_url, back: i.back } : { poly: m.poly })),
       start: Math.max(0, i.shelf.findIndex((m) => m.item === i.id)),
     }) : null;
+
+    root.querySelector('[data-same]')?.addEventListener('click', async (e) => {
+      if (Date.now() < readyAt) return;
+      const b = e.currentTarget;
+      b.disabled = true;
+      try {
+        counts = { ...counts, ...(await api(`/api/queue/${i.id}`, { method: 'POST', json: { decision: 'same' } })) };
+        setQueueCount(counts);
+        items = items.filter((x) => x.id !== i.id);
+        lastDone = { id: i.id, decision: 'same', title: shownTitle };
+        render();
+        scrollToY(0);
+      } catch (err) { toast(err.body?.error === 'not_owned' ? t('queue.not_owned') : err.message); b.disabled = false; }
+    });
 
     const form = root.querySelector('#f');
     root.querySelector('.decide').onclick = async (e) => {

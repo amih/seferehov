@@ -347,6 +347,11 @@ body.full .install-banner { display: none; }
 .approve .q-low { color: #b3392f; }
 /* The decision buttons stay in one place on the screen, whatever the picture's height, so a reader can tap
    Approve book after book without looking for the button (Ami, 24 Nov 2026). Approve is always the bottom row. */
+.owned { display: flex; gap: 12px; align-items: center; margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--yellow) 22%, var(--card)); }
+.owned img { max-width: 72px; max-height: 120px; border-radius: 4px; object-fit: contain; flex: none; }
+.owned img.spine { max-width: 38%; }
+.owned p { margin: 4px 0 8px; }
+.owned .btn { min-height: 44px; }
 .decide { position: fixed; z-index: 20; left: 50%; transform: translateX(-50%); bottom: calc(8px + env(safe-area-inset-bottom)); width: min(704px, calc(100% - 16px)); box-sizing: border-box; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; padding: 8px; background: var(--paper); border-radius: 14px; box-shadow: 0 -2px 14px rgb(0 0 0 / .12); }
 .page:has(.decide) { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
 body:has(.decide) .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }

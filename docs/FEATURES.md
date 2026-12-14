@@ -451,6 +451,15 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
   again from the kept photos with today's pipeline, and only the books that no earlier reading found are added
   to the queue, on new frame pictures; nothing decided before changes.
 
+## Books you already have, marked in the queue (14 Dec 2026)
+
+- A book from a **home shelf photo** that is already in My books (the same catalogue book, or an almost identical
+  title when no catalogue knew the reading) is marked "Already in your books" in the approval queue, with the
+  copy on record beside it: its spine's picture, title and when it was added. The list's summary counts them.
+- **"It's the same copy"** closes it without adding a second copy, can be undone at once, and does not count as a
+  wrong reading in the statistics. "Approve" still adds a second copy. Only copies of the same owner (the
+  reader's, or that friend's) that are still at home are compared; books at libraries are not marked.
+
 ## Measured accuracy (2026-10-21)
 
 On 60 synthetic Hebrew back covers with known text, word accuracy was:
