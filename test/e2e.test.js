@@ -909,20 +909,27 @@ test('profile: the picture and the name; tapping the name edits it, tapping the 
 test('queue: a home book already in My books is marked, and "the same copy" closes it without adding one', { timeout: 60_000 }, async () => {
   const c = new pg.Client(dbUrl);
   await c.connect();
-  const id = (await c.query(`INSERT INTO scans(user_id, status, source, owner, media, started_at, finished_at) VALUES ($1, 'done', 'photo', 'mine', '[]', now(), now()) RETURNING id`, [S.reader])).rows[0].id;
-  await c.query(`INSERT INTO scan_items(scan_id, title, author, via, book_id, confidence, quality) VALUES ($1, 'Home shelf book', 'Some Author', 'vision', $2, 99, 'high')`, [id, S.book3]);
-  const copies = async () => (await c.query('SELECT count(*)::int AS n FROM my_books WHERE user_id = $1 AND book_id = $2', [S.reader, S.book3])).rows[0].n;
-  const n = await copies();
-  const { context, page, errors } = await phone({ signedIn: true });
-  await page.goto(`${base}/queue`);
-  await page.locator('.owned [data-same]').waitFor({ timeout: 10_000 });
-  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'queue-owned.png') });
-  await sleep(800); // taps on a book just shown are ignored for a moment
-  await page.locator('.owned [data-same]').tap();
-  await page.locator('.undo-line').waitFor({ timeout: 10_000 });
-  assert.match(await page.locator('.undo-line').innerText(), /אותו עותק/);
-  assert.equal(await copies(), n);
-  assert.deepEqual(errors, []);
-  await context.close();
-  await c.end();
+  const { context, page, errors } = await phone();
+  try {
+    // A reader of their own: the others' queues hold books left by the tests above.
+    const u = (await c.query(`INSERT INTO users(email, screen_name) VALUES ('twice@example.com', 'Twice') RETURNING id`)).rows[0].id;
+    const token = randomBytes(24).toString('hex');
+    await c.query(`INSERT INTO sessions(token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [createHash('sha256').update(token).digest(), u]);
+    await context.addCookies([{ name: 'seferehov_session', value: token, url: base }]);
+    await c.query('INSERT INTO my_books(user_id, book_id) VALUES ($1, $2)', [u, S.book3]);
+    const id = (await c.query(`INSERT INTO scans(user_id, status, source, owner, media, started_at, finished_at) VALUES ($1, 'done', 'photo', 'mine', '[]', now(), now()) RETURNING id`, [u])).rows[0].id;
+    await c.query(`INSERT INTO scan_items(scan_id, title, author, via, book_id, confidence, quality) VALUES ($1, 'Home shelf book', 'Some Author', 'vision', $2, 75, 'high')`, [id, S.book3]);
+    await page.goto(`${base}/queue`);
+    await page.locator('.owned [data-same]').waitFor({ timeout: 10_000 });
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'queue-owned.png') });
+    await sleep(800); // taps on a book just shown are ignored for a moment
+    await page.locator('.owned [data-same]').tap();
+    await page.locator('.undo-line').waitFor({ timeout: 10_000 });
+    assert.match(await page.locator('.undo-line').innerText(), /אותו עותק/);
+    assert.equal((await c.query('SELECT count(*)::int AS n FROM my_books WHERE user_id = $1', [u])).rows[0].n, 1, 'no second copy');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    await c.end();
+  }
 });
