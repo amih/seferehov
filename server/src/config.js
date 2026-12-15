@@ -122,6 +122,7 @@ export const POINTS = {
   fixVote: 2, // a vote on another reader's correction
   helpCheck: 5, // a quick check of a book another reader photographed (help check), every vote
   helpDecided: 10, // ... and again to each volunteer whose vote agreed with what was decided
+  sticker: 50, // a Seferehov sticker placed on a street library that had none (stickers.js)
 };
 // Admins get points divided by this.
 export const ADMIN_POINTS_DIVISOR = 10;

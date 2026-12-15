@@ -948,7 +948,7 @@ export default async function seoRoutes(app) {
   // ClaudeBot (Anthropic's training crawler) opened 61,500 pages on 1 Dec 2026: at most one page every
   // 10 s (about 8,600 a day). A named group replaces the * group, so it repeats the Disallow lines.
   // Claude-SearchBot and Claude-User (Claude's search answers) are not slowed (Ami, 1 Dec 2026).
-  const rules = 'Disallow: /api/\nDisallow: /me\nDisallow: /login\nDisallow: /review\nDisallow: /admin\nDisallow: /queue\nDisallow: /help\nDisallow: /books\nDisallow: /scan/\nAllow: /api/locations/*/sign\n';
+  const rules = 'Disallow: /api/\nDisallow: /me\nDisallow: /login\nDisallow: /review\nDisallow: /admin\nDisallow: /queue\nDisallow: /help\nDisallow: /books\nDisallow: /scan/\nDisallow: /K/\nAllow: /api/locations/*/sign\n';
   app.get('/robots.txt', async (req, reply) => reply.type('text/plain').send(
     `User-agent: *\n${rules}\nUser-agent: ClaudeBot\nCrawl-delay: 10\n${rules}\nSitemap: ${config.baseUrl}/sitemap.xml\n`));
 

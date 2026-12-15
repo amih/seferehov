@@ -933,3 +933,41 @@ test('queue: a home book already in My books is marked, and "the same copy" clos
     await c.end();
   }
 });
+
+test('sticker QR: a first-time visitor is welcomed at the library; next time it opens the library; a new sticker is placed for points', { timeout: 60_000 }, async () => {
+  const c = new pg.Client(dbUrl);
+  await c.connect();
+  // No storage set up: this phone has never opened Seferehov.
+  const context = await browser.newContext({ locale: 'he-IL', serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await c.query(`INSERT INTO stickers(code, batch, location_id, placed_at) VALUES ('E2E2K', 'e2e', $1, now()), ('E2E3K', 'e2e', NULL, NULL)`, [S.location]);
+    await page.goto(`${base}/K/E2E2K`);
+    await page.locator('.sticker-hello h1').waitFor({ timeout: 10_000 });
+    assert.match(await page.locator('.sticker-page').innerText(), /Test library/);
+    assert.equal(await page.locator(`.sticker-page a[href="/l/${S.code}"]`).count(), 1);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'sticker-welcome.png'), fullPage: true });
+    // The second visit: straight to the library.
+    await page.goto(`${base}/k/e2e2k`);
+    await page.waitForURL(`${base}/l/${S.code}`, { timeout: 10_000 });
+
+    // A new sticker, scanned by a signed-in reader standing at the library.
+    await context.addCookies([{ name: 'seferehov_session', value: S.readerToken, url: base }]);
+    await context.grantPermissions(['geolocation'], { origin: base });
+    await context.setGeolocation({ latitude: 32.08, longitude: 34.78, accuracy: 10 });
+    await page.goto(`${base}/K/E2E3K`);
+    await page.locator('[data-place]').waitFor({ timeout: 10_000 });
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'sticker-new.png'), fullPage: true });
+    await page.locator('[data-place]').tap();
+    await page.waitForURL(`${base}/l/${S.code}`, { timeout: 10_000 });
+    const row = (await c.query(`SELECT location_id, placed_by FROM stickers WHERE code = 'E2E3K'`)).rows[0];
+    assert.equal(row.location_id, S.location);
+    assert.equal(row.placed_by, S.reader);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    await c.end();
+  }
+});

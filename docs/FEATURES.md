@@ -460,6 +460,21 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
   wrong reading in the statistics. "Approve" still adds a second copy. Only copies of the same owner (the
   reader's, or that friend's) that are still at home are compared; books at libraries are not marked.
 
+## Stickers on street libraries, with a QR code of their own (15 Dec 2026)
+
+- A round 70 mm sticker ("סֵפֶרְחוֹב · GPS לספרים", the logo and a QR code). **Every sticker has its own short code**
+  (`seferehov.com/K/K7Q2M`: five letters and digits, no 0/O/1/I), so a stack can be left in a library for readers
+  to take and stick on other libraries. Codes: `server/scripts/sticker-codes.js <n> <batch>`; the printer's PDF,
+  one page per sticker with a cut line and 2 mm bleed: `print/stickers/make-pdf.sh codes.txt out.pdf [mm]`.
+- **The first scan places it**: a signed-in reader standing at the library taps "Register the sticker at this
+  library"; the nearest approved library within 100 m is chosen. **50 points** for a library's first sticker,
+  none for a second sticker on the same library. No library near: the page offers to add it.
+- **A placed sticker**: someone who has opened Seferehov on this phone before (or is signed in) goes straight to
+  the library's page. A **first-time visitor** gets a welcome page: the library's name, what Seferehov is, how
+  many books are on the shelf with their covers, "All the books here", "Photograph the shelf", install the app
+  (to find books in other libraries and hear when a book they looked for arrives), and "take a sticker from the
+  stack and put it on another library". Scans are counted per sticker (not crawlers); no reader is named.
+
 ## Measured accuracy (2026-10-21)
 
 On 60 synthetic Hebrew back covers with known text, word accuracy was:

@@ -1088,3 +1088,11 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .note-photo .sp-pin { line-height: 24px; }
 .note-meta { flex: 1 1 260px; }
 .note-meta textarea { width: 100%; box-sizing: border-box; }
+
+/* /K/<code>: a sticker's QR (views/sticker.js) */
+.sticker-hello { display: flex; align-items: center; gap: 12px; }
+.sticker-hello h1 { margin: 0 0 4px; }
+.sticker-hello p { margin: 0; }
+.sticker-books { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.sticker-books img { height: 120px; width: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.sticker-new h2 { margin-top: 0; }
