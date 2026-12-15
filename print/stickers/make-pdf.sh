@@ -26,8 +26,9 @@ body{font-family:V;margin:0;color:#3b2415}
 .a{position:relative}
 .cut{position:absolute;width:${d}mm;height:${d}mm;border-radius:50%;outline:0.2mm solid #e0008a;outline-offset:0;display:$([[ $cut == 1 ]] && echo block || echo none)}
 .a{zoom:$zoom;width:70mm;height:70mm;border-radius:50%;background:#fdf3e1;border:2.5mm solid #7fc47a;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-.n{font-size:46pt;line-height:1.08;margin-top:-2mm}.s{font-size:14pt;line-height:1.1;margin:1.6mm 0 1.2mm;white-space:nowrap}
+.n{font-size:46pt;line-height:1.08;margin-top:-2mm;position:relative;top:3mm}.s{font-size:14.9pt;line-height:1.1;margin:1.6mm 0 1.2mm;position:relative;top:2mm;white-space:nowrap}
 .row{display:flex;align-items:center;gap:1.5mm}
+.n,.s,.row{transform:translate(1mm,1mm)} /* everything 1 mm right and 1 mm down (Ami, 15 Dec 2026) */
 .row img{width:29mm;height:29mm;object-fit:contain}
 .qw{width:21mm;height:21mm;background:#fff;padding:.9mm;border-radius:1.2mm;box-sizing:border-box}.qw svg{display:block;width:100%;height:100%}
 </style><body>
