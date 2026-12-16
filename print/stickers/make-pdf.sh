@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Round 70 mm (or any size) Seferehov stickers for a printer: one page per sticker, each with its
-# own QR code (https://seferehov.com/K/<code>), a thin cut line around the circle and 2 mm of bleed
-# (the green ring continues past the cut line).
-#   [TAGLINE='…'] print/stickers/make-pdf.sh codes.txt out.pdf [diameter-mm, default 70] [--no-cut]
+# own QR code (https://seferehov.com/K/<code>); the page is the gross size, 2 mm of bleed past the cut on
+# each side, all green outside the circle. PNGs at 300 DPI: pdftoppm -r 300 -png out.pdf prefix (874x874 for 70 mm).
+#   [TAGLINE='…'] print/stickers/make-pdf.sh codes.txt out.pdf [diameter-mm, default 70] [--cut]
 # codes.txt: from server/scripts/sticker-codes.js. Needs qrencode and google-chrome.
 set -euo pipefail
-codes=$1 out=$2 d=${3:-70} cut=1
-[[ ${4:-} == --no-cut ]] && cut=0
+codes=$1 out=$2 d=${3:-70} cut=0
+[[ ${4:-} == --cut ]] && cut=1 # a pink cut line, for proofs only: the printer cuts by its own template
 tagline=${TAGLINE:-המפה של ספריות הרחוב} # Ami's choice, 15 Dec 2026 (earlier: GPS לספרים)
 here=$(cd "$(dirname "$0")" && pwd)
 pub=$here/../../web/public
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 zoom=$(python3 -c "print($d/70)")
-page=$(python3 -c "print($d+6)")
+page=$(python3 -c "print($d+4)") # gross size: 2 mm bleed each side (the printer: 7.4 cm for a 7 cm sticker)
 {
   cat <<HTML
 <!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><style>
@@ -21,7 +21,7 @@ page=$(python3 -c "print($d+6)")
 @font-face{font-family:V;src:url($pub/comic-art/varelaround-latin.v1.woff2);unicode-range:U+0000-00FF}
 @page{size:${page}mm ${page}mm;margin:0}
 body{font-family:V;margin:0;color:#3b2415}
-.p{width:${page}mm;height:${page}mm;display:flex;align-items:center;justify-content:center;page-break-after:always;position:relative}
+.p{width:${page}mm;height:${page}mm;background:#7fc47a;overflow:hidden;display:flex;align-items:center;justify-content:center;page-break-after:always;position:relative}
 .bleed{position:absolute;width:$(python3 -c "print($d+4)")mm;height:$(python3 -c "print($d+4)")mm;border-radius:50%;background:#7fc47a}
 .a{position:relative}
 .cut{position:absolute;width:${d}mm;height:${d}mm;border-radius:50%;outline:0.2mm solid #e0008a;outline-offset:0;display:$([[ $cut == 1 ]] && echo block || echo none)}
