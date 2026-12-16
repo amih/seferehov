@@ -460,6 +460,19 @@ At **60 points** the reader is blocked automatically: no writes, their approved 
   wrong reading in the statistics. "Approve" still adds a second copy. Only copies of the same owner (the
   reader's, or that friend's) that are still at home are compared; books at libraries are not marked.
 
+## Stickers: one QR for every sticker, seferehov.com/K (16 Dec 2026, #114)
+
+- Printers make copies of one design, so every sticker now carries the same QR, `HTTPS://SEFEREHOV.COM/K`
+  (`URL=HTTPS://SEFEREHOV.COM/K print/stickers/make-pdf.sh`: one page, 7.4 cm before cutting, 7 cm after).
+- **A first-time visitor** gets the welcome page: what Seferehov is, one button "Which library am I at?" (the position
+  is asked only then), then the library within 100 m with its books, "All the books here" and "Photograph the
+  shelf"; no library near: "Add the library"; no position: the map. Install the app; take a sticker for another library.
+- **Someone who knows Seferehov** (signed in, or opened it on this phone before) goes straight to the library they
+  stand at when the phone already shares its position, otherwise to the map.
+- Every visit to /K is counted (not crawlers), with whether it was a first visit and the library found, if any.
+- Points for putting up a sticker need proof now that the sticker has no code of its own: planned in #115 (a photo of
+  the library with the sticker). The per-sticker codes below still work if codes are printed later.
+
 ## Stickers on street libraries, with a QR code of their own (15 Dec 2026)
 
 - A round 70 mm sticker ("סֵפֶרְחוֹב · GPS לספרים", the logo and a QR code). **Every sticker has its own short code**

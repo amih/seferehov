@@ -971,3 +971,27 @@ test('sticker QR: a first-time visitor is welcomed at the library; next time it 
     await c.end();
   }
 });
+
+test('sticker QR /K (#114): a first-time phone is welcomed and finds the library it stands at; a returning phone goes straight to it', { timeout: 60_000 }, async () => {
+  const context = await browser.newContext({ locale: 'he-IL', serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await context.grantPermissions(['geolocation'], { origin: base });
+  await context.setGeolocation({ latitude: 32.08, longitude: 34.78, accuracy: 10 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await page.goto(`${base}/K`);
+    await page.locator('[data-find]').waitFor({ timeout: 10_000 });
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'sticker-k-welcome.png'), fullPage: true });
+    await page.locator('[data-find]').tap();
+    await page.locator(`.sticker-page a[href="/l/${S.code}"]`).waitFor({ timeout: 10_000 });
+    assert.match(await page.locator('.sticker-page').innerText(), /Test library/);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'sticker-k-library.png'), fullPage: true });
+    // Second visit on the same phone, the position already shared: straight to the library.
+    await page.goto(`${base}/k`);
+    await page.waitForURL(`${base}/l/${S.code}`, { timeout: 10_000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

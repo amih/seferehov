@@ -71,3 +71,21 @@ test('a placed sticker names its library and shows its books; no reader is named
   assert.ok(!JSON.stringify(d).includes('Sticker reader'));
   assert.equal(d.placed_by, undefined);
 });
+
+test('/K (#114): a visit is counted (not crawlers); near names the library within 100 m and links the visit', { skip }, async () => {
+  const v = await app.inject({ method: 'POST', url: '/api/stickers/visit', payload: { first: true }, headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } });
+  const id = v.json().id;
+  assert.ok(id > 0);
+  const bot = await app.inject({ method: 'POST', url: '/api/stickers/visit', payload: { first: true }, headers: { 'user-agent': 'Googlebot/2.1' } });
+  assert.equal(bot.json().id, null);
+  const far = (await get('/api/stickers/near?lat=32.11&lon=34.8')).json();
+  assert.equal(far.location, null);
+  const d = (await get(`/api/stickers/near?lat=32.1003&lon=34.8&visit=${id}`)).json();
+  assert.equal(d.location.code, loc.code);
+  assert.equal(d.books_n, 1);
+  assert.ok(!JSON.stringify(d).includes('Owner'));
+  const row = await one('SELECT first_visit, location_id FROM sticker_visits WHERE id = $1', [id]);
+  assert.equal(row.first_visit, true);
+  assert.equal(row.location_id, loc.id);
+  assert.equal((await get('/api/stickers/near?lat=x&lon=1')).statusCode, 422);
+});

@@ -46,7 +46,7 @@ import spineCheckView from './views/spinecheck.js';
 import offersView from './views/offers.js';
 import helpView, { helpLibraryView } from './views/help.js';
 import shelfView, { homeShelfView } from './views/shelf.js';
-import stickerView from './views/sticker.js';
+import stickerView, { stickerHomeView } from './views/sticker.js';
 
 const routes = [
   [/^\/$/, mapView],
@@ -85,7 +85,8 @@ const routes = [
   [/^\/privacy$/, privacyView],
   [/^\/messages$/, messagesView],
   [/^\/comic$/, comicView],
-  [/^\/k\/([2-9a-hj-np-z]{5})$/i, stickerView], // the QR on a sticker
+  [/^\/k$/i, stickerHomeView], // the QR printed on every sticker (#114)
+  [/^\/k\/([2-9a-hj-np-z]{5})$/i, stickerView], // a sticker with its own code
   [/^\/(models|places|c\/[a-z]{2}|p\/\d+(-[a-z0-9-]*)?|[br]\/\d+(-[^/]*)?|s\/\d+)$/i, pageView],
 ];
 
