@@ -2,7 +2,7 @@
 # Round 70 mm (or any size) Seferehov stickers for a printer: one page per sticker, each with its
 # own QR code (https://seferehov.com/K/<code>); the page is the gross size, 2 mm of bleed past the cut on
 # each side, all green outside the circle. PNGs at 300 DPI: pdftoppm -r 300 -png out.pdf prefix (874x874 for 70 mm).
-#   [TAGLINE='…'] print/stickers/make-pdf.sh codes.txt out.pdf [diameter-mm, default 70] [--cut]
+#   [URL=… (the same QR on every sticker)] [TAGLINE='…'] print/stickers/make-pdf.sh codes.txt out.pdf [diameter-mm, default 70] [--cut]
 # codes.txt: from server/scripts/sticker-codes.js. Needs qrencode and google-chrome.
 set -euo pipefail
 codes=$1 out=$2 d=${3:-70} cut=0
@@ -35,7 +35,7 @@ body{font-family:V;margin:0;color:#3b2415}
 HTML
   while read -r c; do
     [[ -z $c ]] && continue
-    qr=$(qrencode -t SVG -l M -m 0 -o - "HTTPS://SEFEREHOV.COM/K/$c" | sed 's/<?xml[^>]*>//')
+    qr=$(qrencode -t SVG -l M -m 0 -o - "${URL:-HTTPS://SEFEREHOV.COM/K/$c}" | sed 's/<?xml[^>]*>//')
     echo "<div class=p><div class=bleed></div><div class=a><div class=n>סֵפֶרְחוֹב</div><div class=s>$tagline</div><div class=row><img src=\"$pub/icons/icon-v2-512.png\"><div class=qw>$qr</div></div></div><div class=cut></div></div>"
   done < "$codes"
   echo '</body></html>'
