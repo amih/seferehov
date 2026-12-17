@@ -12,12 +12,12 @@ export const MODELS = [
     id: 'stairscutter', origin: 'trained',
     name: { he: 'StairsCutter: גוזר השדרות', en: 'StairsCutter: the spine cutter' },
     base: 'YOLO11n-OBB', weights: { he: '2.7 מיליון (5.7 MB)', en: '2.7 million (5.7 MB)' }, runs: { he: 'המעבד', en: 'the CPU' },
-    arrived: { he: 'גוזר שדרות מ־v0.15 (18 בנובמבר 2026); StairsCutter מ־28 בנובמבר', en: 'a spine cutter since v0.15 (18 Nov 2026); StairsCutter since 28 Nov' },
+    arrived: { he: 'גוזר שדרות מ־v0.15 (18 בנובמבר 2026); StairsCutter מ־28 בנובמבר, הגרסה הנוכחית מ־18 בדצמבר', en: 'a spine cutter since v0.15 (18 Nov 2026); StairsCutter since 28 Nov, this version since 18 Dec' },
     text: {
       he: 'מוצא כל שדרת ספר בתמונת מדף ומסמן אותה במלבן מוטה, כך שגם ספר נוטה נגזר ישר ונקרא לבד. רץ על המעבד בפחות מעשירית שנייה לתמונה. אומן במעבדה על מדפים מצוירים בתוכנה ועל שדרות אמיתיות שאדם בדק.',
       en: 'Finds every book spine in a shelf photo and draws a tilted box around it, so even a leaning book is cut out straight and read on its own. It runs on the CPU in under a tenth of a second a photo. The lab trained it on shelves drawn by a program and on real spines a person checked.',
     },
-    lab: { he: '303 מתוך 338 שדרות נגזרו נכון (מבחן v2: 30 תמונות שאדם בדק, לא בשימוש באימון)', en: '303 of 338 spines cut right (test v2: 30 photos checked by a person, never used in training)' },
+    lab: { he: '311 מתוך 338 שדרות נגזרו נכון (317 אחרי המתאים) (מבחן v2: 30 תמונות שאדם בדק, לא בשימוש באימון)', en: '311 of 338 spines cut right (317 after the fitter) (test v2: 30 photos checked by a person, never used in training)' },
     enabled: () => !!config.spinesUrl, setting: 'SPINES_URL',
     source: 'spines/spine_server.py', hf: 'https://huggingface.co/amih/stairscutter',
     posts: ['train-small-ai-models-without-customer-data', 'seferehov-measured-version-by-version'],
@@ -196,7 +196,7 @@ export function modelOf(s) {
     case 'spine-cutter':
       // A step that says the cutter was down is not a call. Before 28 Nov the cutter was yolo-051 (AnchorCutter).
       if (s.W == null) return null;
-      return /077T/i.test(String(s.model ?? '')) ? 'stairscutter' : 'anchorcutter';
+      return /077T|097c/i.test(String(s.model ?? '')) ? 'stairscutter' : 'anchorcutter';
     case 'script-guard':
       return 'script-guard';
     default:

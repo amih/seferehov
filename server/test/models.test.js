@@ -34,6 +34,7 @@ test('trace steps map to registry models; the cutter time comes from its note in
   assert.equal(modelOf({ kind: 'ocr', engine: 'surya' }), 'surya');
   assert.equal(modelOf({ kind: 'ocr', engine: 'tesseract' }), 'tesseract');
   assert.equal(modelOf({ kind: 'spine-cutter', W: 100, model: 'yolo-077T' }), 'stairscutter');
+  assert.equal(modelOf({ kind: 'spine-cutter', W: 100, model: 'yolo-097c' }), 'stairscutter');
   assert.equal(modelOf({ kind: 'spine-cutter', W: 100, model: 'yolo-051' }), 'anchorcutter');
   assert.equal(modelOf({ kind: 'spine-cutter', note: 'the spine cutter did not cut this photo' }), null);
   assert.equal(modelOf({ kind: 'crop-read' }), null);
