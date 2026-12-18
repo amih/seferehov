@@ -9,8 +9,8 @@ test('withoutAuthor: the author written into the title is taken out', () => {
   assert.equal(withoutAuthor('מִיכַל שָׁלֵו שבועת רחל', 'מיכל שלו').title, 'שבועת רחל');
 });
 
-test('withoutAuthor: the same text as title and author is a title with no author', () => {
-  assert.deepEqual(withoutAuthor('מתי שביט', 'מתי שביט'), { title: 'מתי שביט', author: null, why: 'same' });
+test('withoutAuthor: the same text as title and author is left alone (as a title alone it found other books)', () => {
+  assert.equal(withoutAuthor('מתי שביט', 'מתי שביט'), null);
 });
 
 test('withoutAuthor: too little left, a short author, or no repeat: nothing to try', () => {

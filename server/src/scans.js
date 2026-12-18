@@ -906,8 +906,8 @@ export async function processScan(scan, { dry = false, redo = null } = {}) {
         item.title = title;
       }
     }
-    // The author read into the title as well ("מיכל שלו שבועת רחל | מיכל שלו"), or title = author: the title
-    // without the author's words, or as a title alone (authortitle.js). Kept only when a catalogue knows it.
+    // The author read into the title as well ("מיכל שלו שבועת רחל | מיכל שלו"): the title without the author's
+    // words (authortitle.js). Kept only when a catalogue knows it.
     const wa = !book && item.via === 'vision' ? withoutAuthor(item.title, item.author) : null;
     if (wa) {
       const r = await lookupTitle(wa.title, wa.author, ctx).catch(() => ({}));
@@ -918,7 +918,6 @@ export async function processScan(scan, { dry = false, redo = null } = {}) {
         lookupId = r.lookupId ?? lookupId;
         ev.push({ stage: 'correct', source: wa.why, outcome: 'corrected', before: [item.title, item.author].filter(Boolean).join(' | '), after: [wa.title, wa.author].filter(Boolean).join(' | ') });
         item.title = wa.title;
-        if (wa.author === null) item.author = null;
       }
     }
     // No catalogue knows the reading: the local index of titles and names may (Hebrew
