@@ -5,9 +5,9 @@ Since 28 Nov 2026 it is "StairsCutter" (spines-077T.pt, lab 077-T round 30: 051 
 shelves + leaning rows and look-alike runs with staircase ends); before, "AnchorCutter"
 (spines-051.pt, lab 051: the admin's checked outlines plus 3,000 synthetic shelves with book covers
 that are not spines). Test v2 (30 photos, 338 checked spines), the app's rules included:
-AnchorCutter 293 right, StairsCutter 303 (27 won, 17 lost); same speed. Since 18 Dec 2026 StairsCutter is lab 097c
-(spines-097c.pt: 077-T trained 30 more rounds at a low learning rate): 311 right before the fitter, 317 after it
-(077-T: 316). SPINES_WEIGHTS picks another file (spines-077T.pt goes back). It draws a turned rectangle around each spine; each spine is cut out
+AnchorCutter 293 right, StairsCutter 303 (27 won, 17 lost); same speed. Lab 097c (spines-097c.pt, 077-T trained further) ran in the app
+on 18 Dec 2026 only: 317 after the fitter against 316, but on the 9 benchmark photos the same 50 books for 8.6
+big-model calls a book against 7.56, so 077-T is back. SPINES_WEIGHTS picks another file. It draws a turned rectangle around each spine; each spine is cut out
 straight along its own rectangle, 4% longer at each end. On the lab's 55 checked test spines:
 43 cut cleanly, against 15 for the vision model's boxes; 0.07 s a photo on the CPU.
 
@@ -46,7 +46,7 @@ import cv2
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WEIGHTS = os.environ.get("SPINES_WEIGHTS", os.path.join(HERE, "models", "spines-097c.pt"))
+WEIGHTS = os.environ.get("SPINES_WEIGHTS", os.path.join(HERE, "models", "spines-077T.pt"))
 MODEL = os.path.splitext(os.path.basename(WEIGHTS))[0].replace("spines-", "yolo-")
 CONF = float(os.environ.get("SPINES_CONF", "0.25"))
 MARGIN = 0.04
