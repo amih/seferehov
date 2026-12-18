@@ -29,6 +29,7 @@ import { TRACE_DIR, here, purgeTraces, scope, step, traceFile, withTrace } from 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { confidenceOf, BAD_BLANK } from './confidence.js';
+import { withoutAuthor } from './authortitle.js';
 
 // Raw uploads (may carry GPS in EXIF) live outside the public uploads folder and
 // are deleted once read. Only re-encoded thumbnails go to uploads/.
@@ -903,6 +904,21 @@ export async function processScan(scan, { dry = false, redo = null } = {}) {
       if (book && title !== item.title) {
         ev.push({ stage: 'correct', source: 'frames', outcome: 'corrected', before: item.title, after: title, detail: { variants: item.variants } });
         item.title = title;
+      }
+    }
+    // The author read into the title as well ("מיכל שלו שבועת רחל | מיכל שלו"), or title = author: the title
+    // without the author's words, or as a title alone (authortitle.js). Kept only when a catalogue knows it.
+    const wa = !book && item.via === 'vision' ? withoutAuthor(item.title, item.author) : null;
+    if (wa) {
+      const r = await lookupTitle(wa.title, wa.author, ctx).catch(() => ({}));
+      await verify(wa.title, r);
+      if (r.book && far(r.book.title, r.book.authors, wa.title)) ev.push({ stage: 'verify', source: 'close-to-read', outcome: 'too_far', before: wa.title, after: r.book.title });
+      else if (r.book) {
+        ({ book } = r);
+        lookupId = r.lookupId ?? lookupId;
+        ev.push({ stage: 'correct', source: wa.why, outcome: 'corrected', before: [item.title, item.author].filter(Boolean).join(' | '), after: [wa.title, wa.author].filter(Boolean).join(' | ') });
+        item.title = wa.title;
+        if (wa.author === null) item.author = null;
       }
     }
     // No catalogue knows the reading: the local index of titles and names may (Hebrew
