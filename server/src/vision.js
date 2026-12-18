@@ -37,14 +37,14 @@ const ANGLES = [0, 90, 270];
 // verified: the cut-out's reading was confirmed by OCR (see readCrop); a book only the
 // whole-image read found, with no confirmed cut-out, has none.
 // { spines: false } reads only the whole image, at three angles (fast).
-export async function readBooks(buffer, { spines = true } = {}) {
+export async function readBooks(buffer, { spines = true, prev = null } = {}) {
   const all = [];
   if (!spines) {
     for (const angle of ANGLES) all.push(...await readOnce(await prepare(buffer, angle)));
     return mergeBooks(all);
   }
   // Spine-by-spine reads come first: they are the more accurate ones.
-  try { all.push(...await readSpines(buffer)); } catch { /* keep the whole-image read */ }
+  try { all.push(...await readSpines(buffer, prev)); } catch { /* keep the whole-image read */ }
   all.push(...await readOnce(await prepare(buffer, 0)));
   const books = mergeBooks(all);
   await step('merged-reads', { note: 'cut-out reads first, then the whole-image read; repeats merged', books: books.map(brief) });
@@ -1117,13 +1117,51 @@ On the server: systemctl status seferehov-spines; journalctl -u seferehov-spines
 
 // Spine by spine, cut by the spine cutter: each cut-out is read as before (readCrop). Its
 // outline on the photo is the cutter's rectangle.
-async function readSpinesCut(cutRes, W, H, upright, fast = null) {
+// What each cut-out of a photo was read as, for the next photo of the scan (sameSpines).
+const cutReads = new WeakMap();
+const isSure = (books) => books.some((b) => b.verified === true || b.fast);
+
+// Lab 089 (29 Nov 2026): which cut-outs of this photo show a spine the previous photo of the scan already read
+// surely. SIFT maps the previous photo onto this one (spine service /match); a cut-out is the same spine when it
+// and the mapped cut overlap by at least SAME_SPINE_IOU and each is the other's best. Only sure readings are
+// reused (confirmed by the OCR, or by the catalogue through the fast reader); an unsure one is read again here,
+// so no book is lost to a bad copy. Map: this photo's cut index -> the previous photo's cut-out reading.
+async function sameSpines(prev, upright, spines) {
+  if (!config.sameSpineSkip || !prev || !config.spinesUrl) return new Map();
+  const before = cutReads.get(prev);
+  const p = before && await cutPhoto(prev);
+  if (!p?.cutRes?.spines?.length || !before.some((c) => c.sure)) return new Map();
+  let r;
+  try {
+    const res = await fetch(`${config.spinesUrl}/match`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify({ a: p.upright.toString('base64'), b: upright.toString('base64'), a_polys: p.cutRes.spines.map((s) => s.poly), b_polys: spines.map((s) => s.poly) }) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    r = await res.json();
+  } catch (err) {
+    await step('same-spine-match', { note: `the previous photo could not be matched (${err.message}): every cut-out is read` });
+    return new Map();
+  }
+  const best = (pairs, i) => pairs.filter((x) => x[i[0]] === i[1]).sort((a, z) => z[2] - a[2])[0];
+  const out = new Map();
+  for (const [ja, jb, v] of r.pairs ?? []) {
+    if (v < config.sameSpineIou || best(r.pairs, [0, ja])?.[1] !== jb || best(r.pairs, [1, jb])?.[0] !== ja) continue;
+    const c = before[ja];
+    if (c?.sure) out.set(jb, { ...c, from: ja, iou: v });
+  }
+  await step('same-spine-match', { note: r.ok ? `the previous photo maps onto this one (${r.inliers} SIFT points agree, ${r.ms} ms): ${out.size} cut-outs show a spine it already read surely and are not read again` : `the previous photo does not map onto this one (${r.inliers} SIFT points agree): every cut-out is read`,
+    ok: r.ok, inliers: r.inliers, ms: r.ms, iou_min: config.sameSpineIou, skip: [...out].map(([jb, c]) => ({ cut: jb + 1, prev_cut: c.from + 1, iou: c.iou, title: c.books[0]?.title ?? null })) });
+  return out;
+}
+
+async function readSpinesCut(cutRes, W, H, upright, fast = null, buffer = null, prev = null) {
   const spines = cutRes.spines.slice(0, MAX_SPINES * 2);
   await step('spine-cutter', {
     note: `the spine cutter (${cutRes.model ?? 'yolo-051'}) found ${cutRes.spines.length} spines in ${cutRes.ms} ms${cutRes.fitted ? ` (${cutRes.fitted} refitted to the book's own edges)` : ''}; ${cutRes.dropped_edge} cut off by the photo's edge left out${cutRes.dropped_partial ? `, ${cutRes.dropped_partial} more only partly in the photo (shorter or thinner than the others) left out` : ''}${cutRes.dropped_overlap ? `, ${cutRes.dropped_overlap} found twice (overlapping a surer box) left out` : ''}`,
     W, H, model: cutRes.model ?? 'yolo-051', ms: cutRes.ms ?? null, fitted: cutRes.fitted ?? 0, dropped_edge: cutRes.dropped_edge, dropped_partial: cutRes.dropped_partial ?? 0, dropped_overlap: cutRes.dropped_overlap ?? 0,
     spines: spines.map((s) => ({ poly: s.poly, conf: s.conf })),
   }, { image: upright });
+  const same = await sameSpines(prev, upright, spines);
+  const reads = [];
   const books = [];
   for (const [k, s] of spines.entries()) {
     const img = Buffer.from(s.jpeg, 'base64');
@@ -1137,6 +1175,11 @@ async function readSpinesCut(cutRes, W, H, upright, fast = null) {
         const fb = await fastBook(fast, f);
         if (fb) return fb; // null: the OCR guard sent it to the big model
       }
+      const twin = same.get(k);
+      if (twin) {
+        await step('same-spine-skip', { note: `the same spine as cut-out ${twin.from + 1} of the previous photo, read there as "${twin.books[0]?.title}": not read again`, prev_cut: twin.from + 1, iou: twin.iou });
+        return twin.books.map((x) => ({ ...x, sameSpine: true }));
+      }
       // No band splitting for the cutter's cut-outs (24 Nov): a two-spine box sliced along its lines gave
       // slivers; an unconfirmed cut-out is dropped instead.
       const t0 = Date.now(), calls0 = modelCalls;
@@ -1148,8 +1191,11 @@ async function readSpinesCut(cutRes, W, H, upright, fast = null) {
       }
       return r;
     });
-    for (const x of [].concat(b ?? [])) if (x.verified !== false) books.push({ ...x, place, spot: { poly: s.poly.map(([x2, y2]) => [Math.round(x2 * 1000) / 1000, Math.round(y2 * 1000) / 1000]), by: cutRes.model ?? 'yolo-051', conf: s.conf } });
+    const kept = [].concat(b ?? []).filter((x) => x.verified !== false);
+    reads.push({ books: kept.map(({ place: _p, spot: _s, ...x }) => x), sure: isSure(kept) });
+    for (const x of kept) books.push({ ...x, place, spot: { poly: s.poly.map(([x2, y2]) => [Math.round(x2 * 1000) / 1000, Math.round(y2 * 1000) / 1000]), by: cutRes.model ?? 'yolo-051', conf: s.conf } });
   }
+  if (buffer) cutReads.set(buffer, reads);
   return books;
 }
 
@@ -1158,13 +1204,13 @@ async function readSpinesCut(cutRes, W, H, upright, fast = null) {
 // the lean inside every box the vision model drew, group boxes that lean the same way, turn
 // the whole photo upright for each group and find the spines again — standing straight,
 // each one gets a box of its own. Then read spine by spine.
-async function readSpines(buffer) {
+async function readSpines(buffer, prev = null) {
   const { upright, W, H, cutRes } = await cutPhoto(buffer);
   if (cutRes?.spines) {
     // The fast reader first (when on): a scan reads all its photos' cut-outs in one go before this (scans.js);
     // a photo read on its own (the bench, an admin's test) is read here.
     if (config.fastReader && !fastFor(buffer)) await prepareFast([{ buffer, frame: null }]);
-    return mergeSameSpine(await readSpinesCut(cutRes, W, H, upright, fastFor(buffer)));
+    return mergeSameSpine(await readSpinesCut(cutRes, W, H, upright, fastFor(buffer), buffer, prev));
   }
   if (cutRes?.down) await step('spine-cutter', { note: `the spine cutter did not cut this photo (${cutRes.down}): the vision model finds the spines` });
   const boxes = (await detect(upright, W, H)).slice(0, MAX_SPINES);

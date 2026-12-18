@@ -64,6 +64,10 @@ export const config = {
   // The fast spine reader (lab 065 A5, fastread/fast_read.py): the command that runs it, e.g.
   // "<venv>/bin/python <app>/fastread/fast_read.py" (run through ENHANCE_LEASE's gpu-lease when set). Empty = off.
   fastReader: env.FAST_READER || '',
+  // Lab 089: a spine already read surely in the previous photo of a scan is not read again (SIFT on the spine
+  // service). SAME_SPINE_SKIP=0 turns it off; SAME_SPINE_IOU is the overlap the two cuts need (lab: 0.25).
+  sameSpineSkip: env.SAME_SPINE_SKIP !== '0',
+  sameSpineIou: Number(env.SAME_SPINE_IOU || 0.25),
   fastScripts: env.FAST_READER_SCRIPTS || 'all', // 'hebrew': only Hebrew readings may settle a spine
   fastReaderClient: env.FAST_READER_CLIENT || 'seferehov', // its name in the GPU queue
   // Share of the spines it settles that the big model reads anyway (its reading kept), to compare the two.

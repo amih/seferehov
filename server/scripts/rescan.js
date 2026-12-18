@@ -33,15 +33,17 @@ if (mode === '--requeue') {
 const out = mode;
 await mkdir(out, { recursive: true });
 const results = [];
+let prev = null; // consecutive photos: a spine read surely in the previous one is not read again (lab 089)
 for (const f of [target, ...files]) {
   const frames = isVideo(f) ? (await pickFrames(f)).map((x) => x.buffer) : [await readFile(f)];
   for (const [i, buf] of frames.entries()) {
     const t0 = Date.now();
-    const books = await readBooks(buf);
+    const books = await readBooks(buf, { prev });
+    prev = buf;
     const tag = `${basename(f).replace(/\W+/g, '_')}-${i}`;
     for (const [n, b] of books.entries()) if (b.crop) await writeFile(join(out, `${tag}-${n}.jpg`), b.crop);
     results.push({ file: tag, seconds: (Date.now() - t0) / 1000, books: books.map(({ crop, ...b }) => b) });
-    console.log(tag, `${books.length} books`, `${(Date.now() - t0) / 1000}s`);
+    console.log(tag, `${books.length} books`, `${books.filter((b) => b.sameSpine).length} not read again (same spine as the previous photo)`, `${(Date.now() - t0) / 1000}s`);
   }
 }
 await writeFile(join(out, 'results.json'), JSON.stringify(results, null, 1));

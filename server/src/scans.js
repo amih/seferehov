@@ -817,6 +817,7 @@ export async function processScan(scan, { dry = false, redo = null } = {}) {
     const readable = images.map((im, i) => ({ buffer: im.buffer, frame: i, skip: anySharp && im.sharp != null && im.sharp < BLURRY })).filter((x) => !x.skip);
     await prepareFast(readable, { scanId: dry ? null : scan.id }).catch((err) => log.warn({ err, scan: scan.id }, 'fast reader failed'));
   }
+  let prevBuf = null; // the last photo read: its sure spines are not read again in the next one (lab 089)
   for (const [i, { buffer: buf, fromVideo, t, sharp: sharpScore }] of images.entries()) {
     if (!dry && !redo && i) await letCoversIn();
     await setProgress(scan.id, { step: 'reading', done: i, total: images.length });
@@ -832,7 +833,7 @@ export async function processScan(scan, { dry = false, redo = null } = {}) {
       await step('barcodes', { codes });
       for (const isbn of codes) add(`isbn:${isbn}`, { isbn, via: 'barcode', frame, fromVideo, at: here() }, i);
       let books = [];
-      try { books = await readBooks(buf); } catch (err) { log.warn({ err, scan: scan.id }, 'vision failed on frame'); await step('error', { error: String(err.message) }); }
+      try { books = await readBooks(buf, { prev: prevBuf }); prevBuf = buf; } catch (err) { log.warn({ err, scan: scan.id }, 'vision failed on frame'); await step('error', { error: String(err.message) }); }
       for (const b of books) add(normTitle(b.title), { ...b, via: 'vision', frame, fromVideo }, i);
     });
   }

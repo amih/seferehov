@@ -32,7 +32,9 @@ POST /cut with the upright photo's bytes answers
   {"W", "H", "ms", "model", "fitted", "dropped_edge", "dropped_partial", "dropped_overlap", "spines": [{"poly", "conf", "w", "h", "jpeg"}]}
 poly: the spine's four corners as fractions of W and H; w, h: the cut-out's size in pixels
 (h along the spine); jpeg: the cut-out, base64, upright with the spine's length vertical.
-Spines left to right. Listens on 127.0.0.1 only.
+Spines left to right.
+POST /match with JSON {a, b (base64 upright photos), a_polys, b_polys} answers {ok, inliers, ms, pairs: [[ja, jb, iou]]}:
+which cuts of photo a are the same spine as which cuts of photo b (SIFT, lab 089). Listens on 127.0.0.1 only.
 """
 import base64
 import io
@@ -234,18 +236,95 @@ def cut_spines(data):
     return {"W": W, "H": H, "ms": round((time.time() - t) * 1000), "model": MODEL, "fitted": fitted, "dropped_edge": dropped, "dropped_partial": sum(partial), "dropped_overlap": twice, "spines": out}
 
 
+# Lab 089 (29 Nov 2026), the same spine in two consecutive photos of a scan: SIFT features on each grey photo at
+# <= 1600 px, ratio 0.75, RANSAC homography; the photos overlap when >= 30 inliers and the scale is sane
+# (det 0.25-4). Each cut of photo A is mapped into photo B, clipped to B's frame and compared with B's cuts by IoU.
+# On the lab's 14 test scans, IoU >= 0.25 found 96 of 112 same-spine pairs and called none of 6,689 different pairs
+# the same. Only consecutive photos: photos further apart gave false "same" on look-alike shelves.
+SIFT = cv2.SIFT_create(nfeatures=4000)
+FEATS = {}  # sha1 of the photo -> (points, descriptors, W, H); the last few photos (a scan's previous one)
+FEATS_LOCK = threading.Lock()
+
+
+def _feats(data):
+    import hashlib
+    key = hashlib.sha1(data).hexdigest()
+    with FEATS_LOCK:
+        if key in FEATS:
+            return FEATS[key]
+    im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
+    if im is None:
+        raise ValueError("not an image")
+    H, W = im.shape[:2]
+    k = min(1.0, 1600 / max(H, W))
+    g = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else im
+    kp, de = SIFT.detectAndCompute(g, None)
+    f = (np.float32([x.pt for x in kp]) / k if kp else np.zeros((0, 2), np.float32), de, W, H)
+    with FEATS_LOCK:
+        FEATS[key] = f
+        while len(FEATS) > 6:
+            FEATS.pop(next(iter(FEATS)))
+    return f
+
+
+def _clip(poly, region):
+    i, p = cv2.intersectConvexConvex(np.float32(poly), np.float32(region))
+    return p.reshape(-1, 2) if p is not None and i > 0 else None
+
+
+def _iou(a, b):
+    if a is None or b is None:
+        return 0.0
+    a, b = cv2.convexHull(np.float32(a)), cv2.convexHull(np.float32(b))
+    i, _ = cv2.intersectConvexConvex(a, b)
+    u = cv2.contourArea(a) + cv2.contourArea(b) - i
+    return float(i / u) if u > 0 else 0.0
+
+
+def match_photos(req):
+    """{a, b: base64 upright jpegs; a_polys, b_polys: the cuts' polygons as fractions of each photo} ->
+    {ok, inliers, ms, pairs: [[ja, jb, iou], ...]} with every pair at IoU >= 0.05 (the caller picks its threshold)."""
+    t = time.time()
+    pa, da, WA, HA = _feats(base64.b64decode(req["a"]))
+    pb, db, WB, HB = _feats(base64.b64decode(req["b"]))
+    out = {"ok": False, "inliers": 0, "pairs": []}
+    if da is not None and db is not None and len(pa) >= 8 and len(pb) >= 8:
+        good = [m for m, n in (z for z in cv2.BFMatcher(cv2.NORM_L2).knnMatch(da, db, k=2) if len(z) == 2) if m.distance < 0.75 * n.distance]
+        if len(good) >= 8:
+            Hm, mask = cv2.findHomography(pa[[m.queryIdx for m in good]], pb[[m.trainIdx for m in good]], cv2.RANSAC, 5.0 / 0.4)
+            if Hm is not None:
+                out["inliers"] = int(mask.sum())
+                det = float(np.linalg.det(Hm[:2, :2]))
+                out["ok"] = out["inliers"] >= 30 and 0.25 <= det <= 4
+                if out["ok"]:
+                    frameB = np.float32([[0, 0], [WB, 0], [WB, HB], [0, HB]])
+                    bp = [np.float32([[u * WB, v * HB] for u, v in q]) for q in req["b_polys"]]
+                    for ja, q in enumerate(req["a_polys"]):
+                        m = cv2.perspectiveTransform(np.float32([[[u * WA, v * HA] for u, v in q]]), Hm)[0]
+                        mB = _clip(cv2.convexHull(m).reshape(-1, 2), frameB)
+                        if mB is None:
+                            continue
+                        for jb, qb in enumerate(bp):
+                            v = _iou(mB, qb)
+                            if v >= 0.05:
+                                out["pairs"].append([ja, jb, round(v, 3)])
+    out["ms"] = round((time.time() - t) * 1000)
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self._send(200, {"ok": True, "weights": os.path.basename(WEIGHTS), "fitter": f"{os.path.basename(FITTER_WEIGHTS)} ({FITTER_MODE})" if FITTER_ON else None} if self.path == "/health" else {"error": "not found"})
 
     def do_POST(self):
-        if self.path != "/cut":
+        if self.path not in ("/cut", "/match"):
             return self._send(404, {"error": "not found"})
         n = int(self.headers.get("content-length", 0))
-        if not 0 < n <= 60_000_000:
+        if not 0 < n <= 120_000_000:
             return self._send(400, {"error": "bad length"})
         try:
-            self._send(200, cut_spines(self.rfile.read(n)))
+            body = self.rfile.read(n)
+            self._send(200, cut_spines(body) if self.path == "/cut" else match_photos(json.loads(body)))
         except Exception as e:  # noqa: BLE001
             self._send(500, {"error": str(e)[:200]})
 
